@@ -1,6 +1,6 @@
+import { useState } from "react";
 import { ConnectionStatusExample } from "./ConnectionStatusExample";
 import { ConnectionInfoExample } from "./ConnectionInfoExample";
-import { DebugLoggerExample } from "./DebugLoggerExample";
 import { SendOnlyExample } from "./SendOnlyExample";
 import { MessageSubscribeExample } from "./MessageSubscribeExample";
 import { ErrorSubscribeExample } from "./ErrorSubscribeExample";
@@ -10,77 +10,114 @@ import { RequestResponseExample } from "./RequestResponseExample";
 import { AllInOneExample } from "./AllInOneExample";
 import { ResetConnectionExample } from "./ResetConnectionExample";
 import { WelcomeMessage } from "./WelcomeMessage";
+import { UnixTimestampCounter } from "./UnixTimestampCounter";
 
-function SectionHeader({ title, hook }: { title: string; hook: string }) {
-  return (
-    <div
-      style={{
-        borderTop: "3px solid #333",
-        margin: "32px 0 16px",
-        paddingTop: 12,
-      }}
-    >
-      <h2 style={{ margin: 0 }}>{title}</h2>
-      <code style={{ fontSize: 12, color: "#666" }}>{hook}</code>
-    </div>
-  );
+function DemoSection({
+    title,
+    hook,
+    children,
+}: {
+    title: string;
+    hook: string;
+    children: React.ReactNode;
+}) {
+    const [mounted, setMounted] = useState(false);
+
+    return (
+        <div className="demo-card">
+            <div className="demo-card-header">
+                <div>
+                    <h2 className="demo-card-title">{title}</h2>
+                    <code className="demo-card-hook">{hook}</code>
+                </div>
+                <button
+                    onClick={() => setMounted((m) => !m)}
+                    className={`btn-toggle ${mounted ? "btn-unmount" : "btn-mount"}`}
+                >
+                    {mounted ? "Unmount" : "Mount"}
+                </button>
+            </div>
+            <div className="demo-card-content">
+                {mounted ? (
+                    children
+                ) : (
+                    <span style={{ fontStyle: "italic", color: "var(--text-secondary)" }}>
+                        Component unmounted — click <strong>Mount</strong> to render and
+                        activate the hook.
+                    </span>
+                )}
+            </div>
+        </div>
+    );
 }
 
 export default function ExamplePage() {
-  return (
-    <div style={{ padding: 24, maxWidth: 640, fontFamily: "sans-serif" }}>
-      <h1>Pipewave React — Hook Examples</h1>
+    return (
+        <div className="container">
+            <h1>Pipewave React — Hook Examples</h1>
+            <p>
+                Each section is isolated. Use <strong>Mount / Unmount</strong> to
+                observe how hooks initialise and clean up.
+            </p>
 
-      <SectionHeader title="Connection Status" hook="usePipewaveStatus" />
-      <ConnectionStatusExample />
+            <div className="card-grid">
+                <DemoSection title="Connection Status" hook="usePipewaveStatus">
+                    <ConnectionStatusExample />
+                </DemoSection>
 
-      <SectionHeader title="Welcome msg" hook="usePipewaveStatus" />
-      <WelcomeMessage />
+                <DemoSection title="Welcome msg" hook="usePipewaveStatus">
+                    <WelcomeMessage />
+                </DemoSection>
 
-      <SectionHeader
-        title="Reset Connection"
-        hook="usePipewaveResetConnection"
-      />
-      <ResetConnectionExample />
+                <DemoSection title="Reset Connection" hook="usePipewaveResetConnection">
+                    <ResetConnectionExample />
+                </DemoSection>
 
-      <SectionHeader
-        title="Connection Info (Status + Transport)"
-        hook="usePipewaveConnectionInfo"
-      />
-      <ConnectionInfoExample />
+                <DemoSection
+                    title="Connection Info"
+                    hook="usePipewaveConnectionInfo"
+                >
+                    <ConnectionInfoExample />
+                </DemoSection>
 
-      <SectionHeader title="Debug Logger" hook="useDebugLogger" />
-      <DebugLoggerExample />
+                <DemoSection title="Send Only (Fire & Forget)" hook="usePipewaveSend">
+                    <SendOnlyExample />
+                </DemoSection>
 
-      <SectionHeader title="Send Only (Fire & Forget)" hook="usePipewaveSend" />
-      <SendOnlyExample />
+                <DemoSection title="Subscribe to Message Type" hook="usePipewaveMessage">
+                    <MessageSubscribeExample />
+                </DemoSection>
 
-      <SectionHeader
-        title="Subscribe to Message Type"
-        hook="usePipewaveMessage"
-      />
-      <MessageSubscribeExample />
+                <DemoSection title="Subscribe to Error Type" hook="usePipewaveError">
+                    <ErrorSubscribeExample />
+                </DemoSection>
 
-      <SectionHeader title="Subscribe to Error Type" hook="usePipewaveError" />
-      <ErrorSubscribeExample />
+                <DemoSection
+                    title="Latest Message (Server Push)"
+                    hook="usePipewaveLatestMessage"
+                >
+                    <LatestMessageExample />
+                </DemoSection>
 
-      <SectionHeader
-        title="Latest Message (Server Push)"
-        hook="usePipewaveLatestMessage"
-      />
-      <LatestMessageExample />
+                <DemoSection
+                    title="Message History (Server Push)"
+                    hook="usePipewaveMessageHistory"
+                >
+                    <MessageHistoryExample />
+                </DemoSection>
 
-      <SectionHeader
-        title="Message History (Server Push)"
-        hook="usePipewaveMessageHistory"
-      />
-      <MessageHistoryExample />
+                <DemoSection title="Request → Ack" hook="usePipewaveSendWaitAck">
+                    <RequestResponseExample />
+                </DemoSection>
 
-      <SectionHeader title="Request → Ack" hook="usePipewaveSendWaitAck" />
-      <RequestResponseExample />
+                <DemoSection title="All-in-One (send + receive)" hook="usePipewave">
+                    <AllInOneExample />
+                </DemoSection>
 
-      <SectionHeader title="All-in-One (send + receive)" hook="usePipewave" />
-      <AllInOneExample />
-    </div>
-  );
+                <DemoSection title="Unix Timestamp Counter" hook="usePipewave">
+                    <UnixTimestampCounter />
+                </DemoSection>
+            </div>
+        </div>
+    );
 }

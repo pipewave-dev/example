@@ -2,7 +2,7 @@ module hooksdemo
 
 go 1.25.5
 
-require github.com/pipewave-dev/go-pkg v0.1.1
+require github.com/pipewave-dev/go-pkg v0.1.2-d03
 
 require (
 	github.com/beorn7/perks v1.0.1 // indirect

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -13,17 +14,18 @@ import (
 	pipewave "github.com/pipewave-dev/go-pkg"
 	ddbRepo "github.com/pipewave-dev/go-pkg/core/repository/impl-postgres"
 	configprovider "github.com/pipewave-dev/go-pkg/provider/config-provider"
+	pubsubprovider "github.com/pipewave-dev/go-pkg/provider/pubsub"
 	queueprovider "github.com/pipewave-dev/go-pkg/provider/queue"
 
 	handlemsg "hooksdemo/handle-msg"
 )
 
 func main() {
-
 	pw := pipewave.NewPipewave(pipewave.PipewaveConfig{
 		ConfigStore:       getConfig(),
 		RepositoryFactory: ddbRepo.NewPostgresRepo,
 		QueueFactory:      queueprovider.QueueValkey,
+		PubsubFactory:     pubsubprovider.PubsubValkey,
 	})
 
 	handler := handlemsg.New(pw)
@@ -35,7 +37,12 @@ func main() {
 		OnCloseConnection: nil,
 	})
 
-	handler.StartBroadcasters()
+	if os.Getenv("IS_ACTOR") == "true" {
+		fmt.Println("IS_ACTOR=true: starting broadcasters")
+		handler.StartBroadcasters()
+	} else {
+		fmt.Println("IS_ACTOR=false: broadcaster disabled on this instance")
+	}
 
 	server := &http.Server{
 		Addr:    ":8080",
@@ -57,12 +64,29 @@ func main() {
 }
 
 func getConfig() configprovider.ConfigStore {
+	podName := envOr("POD_NAME", "pod-1")
+
+	valkeyAddr := envOr("VALKEY_ADDR", "localhost:6379")
+	valkeyPassword := envOr("VALKEY_PASSWORD", "veryStrongP@ssw0rd")
+
+	postgresHost := envOr("POSTGRES_HOST", "localhost")
+	postgresPort := envIntOr("POSTGRES_PORT", 29102)
+	postgresUser := envOr("POSTGRES_USER", "postgres")
+	postgresPassword := envOr("POSTGRES_PASSWORD", "postgres")
+	postgresDB := envOr("POSTGRES_DB", "postgres")
+
 	return configprovider.FromGoStruct(
 		pipewave.ConfigEnv{
 			Env:     "echo-demo",
-			PodName: "pod-1",
-			Version: "0.0.1",
-
+			PodName: podName,
+			PingChecker: configprovider.PingCheckerT{
+				PingIdleAfter: 15 * time.Second,
+				PongTimeout:   3 * time.Second,
+			},
+			ActiveConnection: configprovider.ActiveConnectionT{
+				HeartbeatCutoff: time.Minute * 2,
+				PendingMsgTTL:   time.Minute * 2,
+			},
 			WorkerPool: configprovider.WorkerPoolT{
 				Buffer:         100,
 				UpperThreshold: 80,
@@ -74,36 +98,51 @@ func getConfig() configprovider.ConfigStore {
 				AnonymousRate:  10,
 				AnonymousBurst: 20,
 			},
-			TimeLocation:  time.UTC,
 			TraceIDHeader: "X-Trace-ID",
 			IpHeader:      "X-Real-IP",
 			Cors: configprovider.CorsConfig{
 				Enabled:        true,
 				ExactlyOrigins: []string{},
-				RegexOrigins:   []string{`^(https?://)?localhost:(\d+)/?$`},
+				RegexOrigins:   []string{`^(https?://)?localhost(:\d+)?/?$`},
 			},
 			Otel: configprovider.OtelT{
 				Enabled: false,
 			},
 			Valkey: configprovider.ValkeyT{
-				PrimaryAddress: "localhost:29100",
-				ReplicaAddress: "localhost:29100",
-				Password:       "veryStrongP@ssw0rd",
+				PrimaryAddress: valkeyAddr,
+				ReplicaAddress: valkeyAddr,
+				Password:       valkeyPassword,
 				DatabaseIdx:    0,
 			},
 			Postgres: configprovider.PostgresT{
 				CreateTables: true,
-				Host:         "localhost",
-				Port:         29102,
-				DBName:       "postgres",
-				User:         "postgres",
-				Password:     "postgres",
+				Host:         postgresHost,
+				Port:         postgresPort,
+				DBName:       postgresDB,
+				User:         postgresUser,
+				Password:     postgresPassword,
 				SSLMode:      "disable",
 				MaxConns:     15,
 				MinConns:     1,
 			},
 		},
 	)
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envIntOr(key string, fallback int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return fallback
 }
 
 func inspectToken(ctx context.Context, token string, headers http.Header) (username string, IsAnonymous bool, metadata map[string]string, err error) {

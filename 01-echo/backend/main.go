@@ -58,7 +58,10 @@ func getConfig() configprovider.ConfigStore {
 		pipewave.ConfigEnv{
 			Env:     "pwecho",
 			PodName: "pod-local", // for loging purpose, in real app, you can set it to os.Hostname() or get it from env var injected by k8s downward API
-			Version: "0.0.1",     // for loging purpose
+
+			MessageHub: configprovider.MessageHubT{
+				TTL: 3 * time.Minute, // 3 minutes
+			},
 
 			WorkerPool: configprovider.WorkerPoolT{
 				Buffer:         100,
@@ -71,7 +74,6 @@ func getConfig() configprovider.ConfigStore {
 				AnonymousRate:  10,
 				AnonymousBurst: 20,
 			},
-			TimeLocation:  time.UTC,
 			TraceIDHeader: "X-Trace-ID",
 			IpHeader:      "X-Real-IP",
 			Cors: configprovider.CorsConfig{

@@ -5,12 +5,12 @@ export function ConnectionStatusExample() {
     usePipewaveStatus();
 
   const badgeColor = isConnected
-    ? "green"
+    ? "var(--status-success)"
     : isReconnecting
-      ? "orange"
+      ? "var(--status-warning)"
       : isSuspended
-        ? "red"
-        : "gray";
+        ? "var(--status-error)"
+        : "var(--text-secondary)";
 
   return (
     <div>

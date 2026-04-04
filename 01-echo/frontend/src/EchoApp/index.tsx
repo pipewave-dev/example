@@ -3,7 +3,7 @@ import {
   usePipewaveSend,
   usePipewaveResetConnection,
   usePipewaveMessage,
-} from "@pipewave/reactpkg";
+} from "@pipewave/reactpkg/hooks";
 import { useState } from "react";
 
 const Encoder = new TextEncoder();

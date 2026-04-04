@@ -27,9 +27,11 @@ export function ErrorSubscribeExample() {
         captures it.
       </p>
       <button onClick={triggerError}>Trigger Error</button>
-      <ul style={{ listStyle: "none", padding: 0, color: "red" }}>
+      <ul style={{ listStyle: "none", padding: 0, color: "var(--status-error)" }}>
         {errors.map((e, i) => (
-          <li key={i}>⚠ {e}</li>
+          <li key={i} style={{ marginBottom: "4px" }}>
+            ⚠ {e}
+          </li>
         ))}
       </ul>
     </div>
