@@ -27,8 +27,10 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: postgres
     depends_on:
-      - valkey
-      - postgres
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     networks:
       - pw-hooks-demo
 
@@ -47,8 +49,10 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: postgres
     depends_on:
-      - valkey
-      - postgres
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     networks:
       - pw-hooks-demo
 
@@ -67,8 +71,10 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: postgres
     depends_on:
-      - valkey
-      - postgres
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     networks:
       - pw-hooks-demo
 
@@ -79,6 +85,11 @@ services:
     ports:
       - "29100:6379"
     command: valkey-server /usr/local/etc/valkey/valkey.conf
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "veryStrongP@ssw0rd", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     networks:
       - pw-hooks-demo
 
@@ -92,6 +103,11 @@ services:
       - "29102:5432"
     volumes:
       - ./tmp/postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     networks:
       - pw-hooks-demo
 
