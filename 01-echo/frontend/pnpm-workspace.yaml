@@ -1,0 +1,2 @@
+overrides:
+  '@pipewave/reactpkg': link:../../../pipewave-react

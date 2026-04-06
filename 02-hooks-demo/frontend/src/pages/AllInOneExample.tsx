@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { usePipewave } from "@pipewave/reactpkg/hooks";
+import {
+  usePipewaveError,
+  usePipewaveMessage,
+  usePipewaveSend,
+} from "@pipewave/reactpkg/hooks";
 
 const PING = "PING";
 const PONG = "PONG";
@@ -8,19 +12,13 @@ const encoder = new TextEncoder();
 
 export function AllInOneExample() {
   const [log, setLog] = useState<string[]>([]);
-
-  const { status, send } = usePipewave(
-    {
-      [PONG]: async (data) => {
-        setLog((prev) => [...prev, `← PONG: ${decoder.decode(data)}`]);
-      },
-    },
-    {
-      [PING]: async (error) => {
-        setLog((prev) => [...prev, `⚠ PING error: ${error}`]);
-      },
-    },
-  );
+  const { send } = usePipewaveSend();
+  usePipewaveMessage(PONG, async (data) => {
+    setLog((prev) => [...prev, `← PONG: ${decoder.decode(data)}`]);
+  });
+  usePipewaveError(PING, async (error) => {
+    setLog((prev) => [...prev, `⚠ PING error: ${error}`]);
+  });
 
   const handlePing = () => {
     const payload = new Date().toISOString();
@@ -35,11 +33,10 @@ export function AllInOneExample() {
   return (
     <div>
       <p>
-        Combined hook: sends <code>{PING}</code> + receives <code>{PONG}</code>{" "}
-        in one call.
-      </p>
-      <p>
-        Status: <strong>{status}</strong>
+        Combines <code>usePipewaveSend</code> + <code>usePipewaveMessage</code>{" "}
+        + <code>usePipewaveError</code> in one component. Sends{" "}
+        <code>{PING}</code>, receives <code>{PONG}</code>, and captures errors —
+        all in a single render cycle.
       </p>
       <button onClick={handlePing}>Send Ping</button>
       <ul

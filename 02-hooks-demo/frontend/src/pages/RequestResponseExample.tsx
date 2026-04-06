@@ -33,15 +33,20 @@ export function RequestResponseExample() {
   return (
     <div>
       <p>
-        Sends <code>{REQ_RES}</code>, waits for Ack — a <code>{REQ_RES}</code>{" "}
-        response with <code>ReturnToId</code> matching the sent <code>id</code>.
-        Timeout: 5s.
+        Sends <code>{REQ_RES}</code> and awaits an Ack — a{" "}
+        <code>{REQ_RES}</code> response whose <code>ReturnToId</code> matches
+        the sent <code>id</code>. Timeout: <strong>5s</strong>.
+      </p>
+      <p style={{ color: "var(--text-secondary)", fontSize: 13 }}>
+        <strong>Backend rule:</strong> messages shorter than 5 characters get an
+        immediate Ack; 5+ characters simulate a slow response that exceeds the
+        timeout. Try <em>"hi"</em> vs <em>"hello world"</em>.
       </p>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search query..."
+          placeholder='e.g. "hi" (ack) or "hello world" (timeout)'
           style={{ flex: 1, padding: 6 }}
         />
         <button

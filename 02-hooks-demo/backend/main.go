@@ -21,6 +21,9 @@ import (
 )
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	pw := pipewave.NewPipewave(pipewave.PipewaveConfig{
 		ConfigStore:       getConfig(),
 		RepositoryFactory: ddbRepo.NewPostgresRepo,
@@ -37,34 +40,40 @@ func main() {
 		OnCloseConnection: nil,
 	})
 
-	if os.Getenv("IS_ACTOR") == "true" {
+	if envBoolOr("IS_ACTOR", false) {
 		fmt.Println("IS_ACTOR=true: starting broadcasters")
-		handler.StartBroadcasters()
+		handler.StartBroadcasters(ctx)
 	} else {
 		fmt.Println("IS_ACTOR=false: broadcaster disabled on this instance")
-	}
-
-	server := &http.Server{
-		Addr:    ":8080",
-		Handler: http.StripPrefix("/pipewave", pw.Mux()),
-	}
-
-	go func() {
-		fmt.Println("Starting server on :8080")
-		if err := server.ListenAndServe(); err != nil {
-			fmt.Fprintln(os.Stderr, err.Error())
+		server := &http.Server{
+			Addr:    ":8080",
+			Handler: http.StripPrefix("/pipewave", pw.Mux()),
 		}
-	}()
 
-	signalChan := make(chan os.Signal, 1)
-	signal.Notify(signalChan, os.Interrupt, syscall.SIGTERM)
-	<-signalChan
-	fmt.Println("Shutting down server...")
+		go func() {
+			fmt.Println("Starting server on :8080")
+			if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				fmt.Fprintln(os.Stderr, err.Error())
+			}
+		}()
+
+		go func() {
+			<-ctx.Done()
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := server.Shutdown(shutdownCtx); err != nil {
+				fmt.Fprintln(os.Stderr, err.Error())
+			}
+		}()
+	}
+
+	<-ctx.Done()
+	fmt.Println("Shutting down...")
 	pw.Shutdown()
 }
 
 func getConfig() configprovider.ConfigStore {
-	podName := envOr("POD_NAME", "pod-1")
+	podName := envOr("POD_NAME", "pod-unknown")
 
 	valkeyAddr := envOr("VALKEY_ADDR", "localhost:6379")
 	valkeyPassword := envOr("VALKEY_PASSWORD", "veryStrongP@ssw0rd")
@@ -77,8 +86,10 @@ func getConfig() configprovider.ConfigStore {
 
 	return configprovider.FromGoStruct(
 		pipewave.ConfigEnv{
-			Env:     "echo-demo",
-			PodName: podName,
+			Env:           "echo-demo",
+			PodName:       podName,
+			ContainerID:   podName, // For demonstration purposes, we use the pod name as the container ID. In a production environment, you may prefer to use the actual container ID or generate a UUID for each instance by leaving this field empty.
+			AutoMigration: envBoolOr("AUTO_MIGRATION", false),
 			PingChecker: configprovider.PingCheckerT{
 				PingIdleAfter: 15 * time.Second,
 				PongTimeout:   3 * time.Second,
@@ -106,7 +117,8 @@ func getConfig() configprovider.ConfigStore {
 				RegexOrigins:   []string{`^(https?://)?localhost(:\d+)?/?$`},
 			},
 			Otel: configprovider.OtelT{
-				Enabled: false,
+				Enabled:  false,
+				LogLevel: -4, // Debug level
 			},
 			Valkey: configprovider.ValkeyT{
 				PrimaryAddress: valkeyAddr,
@@ -140,6 +152,15 @@ func envIntOr(key string, fallback int) int {
 	if v := os.Getenv(key); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			return n
+		}
+	}
+	return fallback
+}
+
+func envBoolOr(key string, fallback bool) bool {
+	if v := os.Getenv(key); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			return b
 		}
 	}
 	return fallback

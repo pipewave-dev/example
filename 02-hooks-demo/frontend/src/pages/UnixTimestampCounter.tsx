@@ -1,43 +1,42 @@
 import { usePipewaveMessageHistory } from "@pipewave/reactpkg/hooks";
 
-const COUNTER = "COUNTER";
+const NEVER_STOP_CLOCK = "NEVER_STOP_CLOCK";
 const decoder = new TextDecoder();
 
 export function UnixTimestampCounter() {
-    const history = usePipewaveMessageHistory<string>(COUNTER, {
-        decode: (bytes) => decoder.decode(bytes),
-        maxSize: 500,
-    });
+  const history = usePipewaveMessageHistory<string>(NEVER_STOP_CLOCK, {
+    decode: (bytes) => decoder.decode(bytes),
+    maxSize: 15, // keep the last 15 never-stop-clock ticks in memory (optional, default: 100)
+  });
 
-    return (
-        <div>
-            <p>
-                Show unix timestamp from server push. Max 500 entries.
-            </p>
-            {history.length === 0 ? (
-                <p style={{ color: "#aaa" }}>No events yet…</p>
-            ) : (
-                <ul
-                    style={{
-                        listStyle: "none",
-                        padding: 0,
-                        maxHeight: 200,
-                        overflowY: "auto",
-                    }}
-                >
-                    {[...history].reverse().map((entry) => (
-                        <li
-                            key={entry.id}
-                            style={{ padding: "2px 0", borderBottom: "1px solid #eee" }}
-                        >
-                            <small style={{ color: "#888" }}>
-                                {entry.receivedAt.toLocaleTimeString()}
-                            </small>{" "}
-                            {entry.data}
-                        </li>
-                    ))}
-                </ul>
-            )}
+  return (
+    <div>
+      <p>
+        Listens to <code>{NEVER_STOP_CLOCK}</code> — server pushes a unix
+        timestamp every 2 seconds.
+      </p>
+      {history.length > 0 ? (
+        <div
+          style={{
+            maxHeight: 220,
+            overflowY: "auto",
+            paddingRight: 8,
+          }}
+        >
+          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {[...history].reverse().map((entry) => (
+              <li key={entry.id} style={{ padding: "4px 0" }}>
+                <strong>{entry.data}</strong>
+                <span style={{ color: "#888", fontSize: 13, marginLeft: 8 }}>
+                  received: {entry.receivedAt.toLocaleTimeString()}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-    );
+      ) : (
+        <p style={{ color: "#aaa" }}>Waiting for first tick…</p>
+      )}
+    </div>
+  );
 }

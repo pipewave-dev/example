@@ -8,9 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"runtime"
+	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/pipewave-dev/go-pkg/core/delivery"
@@ -22,6 +21,8 @@ var catFactClient = &http.Client{Timeout: 3 * time.Second}
 
 const catFactAPIURL = "https://catfact.ninja/fact"
 
+const defaultUserID = "default" // For demonstration, everyone is "default" user. In real apps, use actual user ID
+
 const (
 	// C2S
 	MsgTypeEcho          = "ECHO"
@@ -31,64 +32,36 @@ const (
 	MsgTypePing          = "PING"
 
 	// S2C
-	MsgTypeEchoResponse = "ECHO_RESPONSE"
-	MsgTypeMemInfo      = "MEM_INFO"
-	MsgTypeCatFact      = "CAT_FACT"
-	MsgTypePong         = "PONG"
-	MsgTypeWelcome      = "WELCOME"
+	MsgTypeEchoResponse      = "ECHO_RESPONSE"
+	MsgTypeSessionInfoUpdate = "SESSION_INFO_UPDATE"
+	MsgTypeCatFact           = "CAT_FACT"
+	MsgTypeNeverStopClock    = "NEVER_STOP_CLOCK"
+	MsgTypePong              = "PONG"
 
 	//
 )
 
 // Handler handles all WebSocket message types for the echo-demo.
 type Handler struct {
-	pw       delivery.ModuleDelivery
-	mu       sync.RWMutex
-	allUsers map[string]struct{} // all connected users
+	pw delivery.ModuleDelivery
 }
 
 // New creates a Handler, registers connection lifecycle hooks for user tracking.
 func New(pw delivery.ModuleDelivery) *Handler {
 	h := &Handler{
-		pw:       pw,
-		allUsers: make(map[string]struct{}),
+		pw: pw,
 	}
 
-	// Track connected users for broadcasting
 	pw.Services().OnNewRegister().Register(
-		wsSv.OnNewWsKeyName("echoDemo"),
+		wsSv.OnNewWsKeyName("notifySessionInfo"),
 		func(conn wsSv.WebsocketConn) error {
 			userID := conn.Auth().UserID
 			if userID == "" {
 				return nil
 			}
-			aErr1 := pw.Services().SendToSession(
-				context.Background(),
-				conn.Auth().UserID,
-				conn.Auth().InstanceID,
-				MsgTypeWelcome,
-				fmt.Appendf(nil, "Welcome, user %s!", userID),
-			)
-			if aErr1 != nil {
-				slog.Error("[OnNewRegister] SendToSession failed", "userID", userID, "instanceID", conn.Auth().InstanceID, "error", aErr1)
-			}
-			acked, aErr2 := pw.Services().SendToSessionWithAck(
-				context.Background(),
-				conn.Auth().UserID,
-				conn.Auth().InstanceID,
-				MsgTypeWelcome,
-				fmt.Appendf(nil, "Welcome <has ack>, user %s!", userID),
-				time.Second*5,
-			)
-			if aErr2 != nil {
-				slog.Error("[OnNewRegister] SendToSessionWithAck failed", "userID", userID, "instanceID", conn.Auth().InstanceID, "error", aErr2)
-			}
-			if !acked {
-				slog.Warn("[OnNewRegister] client did not ack welcome message", "userID", userID, "instanceID", conn.Auth().InstanceID)
-			}
-			h.mu.Lock()
-			h.allUsers[userID] = struct{}{}
-			h.mu.Unlock()
+			time.AfterFunc(500*time.Millisecond, func() {
+				h.notifySessionInfoUpdate(context.Background(), userID)
+			}) // Delay slightly to allow the new session to be registered in the service
 			return nil
 		},
 	)
@@ -97,9 +70,9 @@ func New(pw delivery.ModuleDelivery) *Handler {
 		if auth.UserID == "" {
 			return
 		}
-		h.mu.Lock()
-		delete(h.allUsers, auth.UserID)
-		h.mu.Unlock()
+		time.AfterFunc(500*time.Millisecond, func() {
+			h.notifySessionInfoUpdate(context.Background(), auth.UserID)
+		}) // Delay slightly to allow the new session to be registered in the service
 	})
 
 	return h
@@ -145,26 +118,22 @@ func (h *Handler) HandleMessage(
 }
 
 // StartBroadcasters starts the MEM_INFO (every 2s) and CAT_FACT (every 3s) server-push goroutines.
-func (h *Handler) StartBroadcasters() {
-	go h.memInfoBroadcaster()
-	go h.catFactBroadcaster()
+func (h *Handler) StartBroadcasters(ctx context.Context) {
+	go h.catFactBroadcaster(ctx)
+	go h.sendNeverStopClock(ctx)
 }
 
-func (h *Handler) memInfoBroadcaster() {
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-
-	for range ticker.C {
-		h.broadcast(MsgTypeMemInfo, []byte(infoMemUsage()))
-	}
-}
-
-func (h *Handler) catFactBroadcaster() {
+func (h *Handler) catFactBroadcaster(ctx context.Context) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
-		payload := fmt.Sprintf("[%s] %s", time.Now().Format("15:04:05"), fetchCatFact())
-		h.broadcast(MsgTypeCatFact, []byte(payload))
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		payload := fmt.Sprintf("[Pod:%s][%s] %s", os.Getenv("POD_NAME"), time.Now().Format("15:04:05"), fetchCatFact())
+		h.pw.Services().SendToAuthenticated(ctx, MsgTypeCatFact, []byte(payload))
 	}
 }
 
@@ -209,27 +178,41 @@ func fetchCatFact() string {
 	return fact
 }
 
-// broadcast sends a message to all currently connected users.
-func (h *Handler) broadcast(msgType string, data []byte) {
-	h.mu.RLock()
-	users := make([]string, 0, len(h.allUsers))
-	for uid := range h.allUsers {
-		users = append(users, uid)
-	}
-	h.mu.RUnlock()
+func (h *Handler) sessionInfoOfDefaultUser(ctx context.Context) string {
+	ssinfos, _ := h.pw.Services().GetUserSessions(ctx, defaultUserID)
 
-	ctx := context.Background()
-	for _, uid := range users {
-		if aErr := h.pw.Services().SendToUser(ctx, uid, msgType, data); aErr != nil {
-			slog.Warn("[broadcast] SendToUser failed", "userID", uid, "msgType", msgType, "error", aErr)
+	sum := strings.Builder{}
+	for _, ss := range ssinfos {
+		if ss.InstanceID != "" {
+			sum.WriteString(
+				fmt.Sprintf("%s | %s | %s | %s | %s | %s\n", ss.UserID, ss.InstanceID, ss.HolderID, ss.ConnectionType, ss.Status, ss.ConnectedAt))
 		}
 	}
+	return sum.String()
 }
 
-func infoMemUsage() string {
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-	// For info on each field, see: https://pkg.go.dev
-	return fmt.Sprintf("Alloc = %v MiB \tTotalAlloc = %v MiB \tSys = %v MiB \tNumGC = %v", m.Alloc/1024/1024, m.TotalAlloc/1024/1024, m.Sys/1024/1024, m.NumGC)
+func (h *Handler) notifySessionInfoUpdate(ctx context.Context, userID string) {
+	aErr1 := h.pw.Services().SendToUser(
+		ctx,
+		userID,
+		MsgTypeSessionInfoUpdate,
+		[]byte(h.sessionInfoOfDefaultUser(ctx)),
+	)
+	if aErr1 != nil {
+		slog.Error("[OnNewRegister.notifySessionInfo] SendToUser failed", "userID", userID, "error", aErr1)
+	}
 }
 
+func (h *Handler) sendNeverStopClock(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		payload := fmt.Sprintf("unix-ts: %d", time.Now().Unix())
+		_ = h.pw.Services().SendToUser(ctx, defaultUserID, MsgTypeNeverStopClock, []byte(payload))
+	}
+}

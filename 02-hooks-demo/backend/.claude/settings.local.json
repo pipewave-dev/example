@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "/Users/ngocntr/Documents/git.ponos-tech.com/pipewave/pipewave-gopkg/core/service/websocket/mediator/delivery"
+    ],
+    "allow": [
+      "Bash(go build:*)"
+    ]
+  }
+}
