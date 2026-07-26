@@ -3,7 +3,7 @@ import {
   usePipewaveError,
   usePipewaveMessage,
   usePipewaveSend,
-} from "@pipewave/reactpkg/hooks";
+} from "@pipewave/react";
 
 const PING = "PING";
 const PONG = "PONG";

@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@pipewave/reactpkg': link:../../../pipewave-react
-
 importers:
 
   .:
@@ -14,9 +11,12 @@ importers:
       '@msgpack/msgpack':
         specifier: ^3.1.3
         version: 3.1.3
-      '@pipewave/reactpkg':
-        specifier: link:../../../pipewave-react
-        version: link:../../../pipewave-react
+      '@pipewave/core':
+        specifier: 0.0.2
+        version: 0.0.2
+      '@pipewave/react':
+        specifier: 0.0.2
+        version: 0.0.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       react:
         specifier: ^19.2.4
         version: 19.2.4
@@ -378,6 +378,15 @@ packages:
   '@msgpack/msgpack@3.1.3':
     resolution: {integrity: sha512-47XIizs9XZXvuJgoaJUIE2lFoID8ugvc0jzSHP+Ptfk8nTbnR8g788wv48N03Kx0UkAv559HWRQ3yzOgzlRNUA==}
     engines: {node: '>= 18'}
+
+  '@pipewave/core@0.0.2':
+    resolution: {integrity: sha512-ZTj8hS8H/6QrJZMV2u5cxT0+OXf4Y7aA05WTG0vP5Ajf/ZANdhfireaT7/MRKqkDS70Opo0ChtSPopoc+2EJZQ==}
+
+  '@pipewave/react@0.0.2':
+    resolution: {integrity: sha512-gsLgn25nfz68ENw2k7ZlvF3NaH4s4lsTkmoFhzwmzZAfEV/9MavbejXj5cGyBqFiSNvgDV8mR9Z+CLY3l6svLQ==}
+    peerDependencies:
+      react: ^19.0.0 || ^20.0.0
+      react-dom: ^19.0.0 || ^20.0.0
 
   '@rolldown/pluginutils@1.0.0-rc.3':
     resolution: {integrity: sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==}
@@ -1401,6 +1410,14 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.5.5
 
   '@msgpack/msgpack@3.1.3': {}
+
+  '@pipewave/core@0.0.2': {}
+
+  '@pipewave/react@0.0.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+    dependencies:
+      '@pipewave/core': 0.0.2
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
 
   '@rolldown/pluginutils@1.0.0-rc.3': {}
 

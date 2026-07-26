@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePipewaveSend } from "@pipewave/reactpkg/hooks";
+import { usePipewaveSend } from "@pipewave/react";
 
 const FIRE_AND_FORGET = "FIRE_AND_FORGET";
 const encoder = new TextEncoder();

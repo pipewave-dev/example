@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/pipewave-dev/go-pkg/core/delivery"
-	voAuth "github.com/pipewave-dev/go-pkg/core/domain/value-object/auth"
+	pw "github.com/pipewave-dev/go-pkg"
+	pwTypes "github.com/pipewave-dev/go-pkg/export/types"
 )
 
 const (
@@ -16,7 +16,7 @@ const (
 )
 
 type handleMsg struct {
-	i delivery.ModuleDelivery // Inject ModuleDelivery to call service layer and other utilities
+	i pw.ModuleDelivery // Inject ModuleDelivery to call service layer and other utilities
 }
 
 // Text decoder for echo message, you can implement your own decoder based on your message format
@@ -28,7 +28,7 @@ func textEncoder(msg string) []byte {
 	return []byte(msg)
 }
 
-func (h *handleMsg) HandleMessage(ctx context.Context, auth voAuth.WebsocketAuth, inputType string, data []byte) (outputType string, res []byte, err error) {
+func (h *handleMsg) HandleMessage(ctx context.Context, auth pwTypes.WebsocketAuth, inputType string, data []byte) (outputType string, res []byte, err error) {
 	if h.i == nil {
 		panic("Module is not ready, do not serve server at this moment")
 	}

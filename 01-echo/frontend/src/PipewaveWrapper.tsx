@@ -2,7 +2,7 @@ import {
   PipewaveProvider,
   PipewaveModuleConfig,
   PipewaveDebugger,
-} from "@pipewave/reactpkg";
+} from "@pipewave/react";
 
 const config = new PipewaveModuleConfig({
   backendEndpoint: "localhost:8080/pipewave",
@@ -17,7 +17,7 @@ export default function PipewaveWrapper(props: React.PropsWithChildren) {
     <PipewaveProvider config={config}>
       {props.children}
       {/* Optional: Include the debugger for development purposes */}
-      <PipewaveDebugger />
+      <PipewaveDebugger layoutMode="overlay" />
     </PipewaveProvider>
   );
 }

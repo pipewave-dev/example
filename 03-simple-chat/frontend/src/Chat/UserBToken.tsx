@@ -2,7 +2,7 @@ import {
   PipewaveProvider,
   PipewaveModuleConfig,
   PipewaveDebugger,
-} from "@pipewave/reactpkg";
+} from "@pipewave/react";
 import { Chat } from "./ChatComponent";
 
 const config = new PipewaveModuleConfig({

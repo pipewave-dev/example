@@ -1,4 +1,4 @@
-import { usePipewaveMessageHistory } from "@pipewave/reactpkg/hooks";
+import { usePipewaveMessageHistory } from "@pipewave/react";
 
 const NEVER_STOP_CLOCK = "NEVER_STOP_CLOCK";
 const decoder = new TextDecoder();

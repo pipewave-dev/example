@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePipewaveSendWaitAck } from "@pipewave/reactpkg/hooks";
+import { usePipewaveSendWaitAck } from "@pipewave/react";
 
 const REQ_RES = "REQ_RES";
 const encoder = new TextEncoder();

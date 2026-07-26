@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePipewaveSend, usePipewaveMessage } from "@pipewave/reactpkg/hooks";
+import { usePipewaveSend, usePipewaveMessage } from "@pipewave/react";
 
 const ECHO = "ECHO";
 const ECHO_RESPONSE = "ECHO_RESPONSE";

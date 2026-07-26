@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePipewaveSend, usePipewaveError } from "@pipewave/reactpkg/hooks";
+import { usePipewaveSend, usePipewaveError } from "@pipewave/react";
 
 const ERROR_TEST = "ERROR_TEST";
 const encoder = new TextEncoder();

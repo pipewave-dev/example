@@ -11,21 +11,23 @@ import (
 	"time"
 
 	pipewave "github.com/pipewave-dev/go-pkg"
-	ddbRepo "github.com/pipewave-dev/go-pkg/core/repository/impl-postgres"
-	configprovider "github.com/pipewave-dev/go-pkg/provider/config-provider"
-	queueprovider "github.com/pipewave-dev/go-pkg/provider/queue"
+	pwPubsub "github.com/pipewave-dev/go-pkg/export/adapters/pubsub/valkey"
+	pwQueue "github.com/pipewave-dev/go-pkg/export/adapters/queue/valkey"
+	pwRepo "github.com/pipewave-dev/go-pkg/export/adapters/repo/postgresql"
+	pwTypes "github.com/pipewave-dev/go-pkg/export/types"
 )
 
 func main() {
 	fmt.Println("hello")
 
-	pw := pipewave.NewPipewave(pipewave.PipewaveConfig{
+	pw := pipewave.New(pipewave.PipewaveConfig{
 		ConfigStore:       getConfig(),
-		RepositoryFactory: ddbRepo.NewPostgresRepo,
-		QueueFactory:      queueprovider.QueueValkey,
+		RepositoryFactory: pwRepo.PostgresRepo,
+		QueueFactory:      pwQueue.QueueValkey,
+		PubsubFactory:     pwPubsub.PubsubValkey,
 		// SlogIns           -> Give your slog instance (default is slog.Default())
 	})
-	pw.SetFns(&pipewave.FunctionStore{
+	pw.SetFns(&pwTypes.Fns{
 		InspectToken:      inspectToken,
 		HandleMessage:     &handleMsg{i: pw},
 		OnNewConnection:   nil,
@@ -53,42 +55,56 @@ func main() {
 	pw.Shutdown()
 }
 
-func getConfig() configprovider.ConfigStore {
-	return configprovider.FromGoStruct(
-		pipewave.ConfigEnv{
-			Env:     "simple-chat",
-			PodName: "pod-1",
-			Version: "0.0.1",
-
-			WorkerPool: configprovider.WorkerPoolT{
+func getConfig() pipewave.ConfigStore {
+	return pipewave.ConfigFromStruct(
+		pwTypes.EnvType{
+			Info: &pwTypes.InfoT{
+				Env:     "simple-chat",
+				PodName: "pod-1",
+			},
+			AutoMigration: true,
+			AnonymousInstance: &pwTypes.AnonymousInstanceT{
+				Secret: "test-secret",
+			},
+			ActiveConnection: &pwTypes.ActiveConnectionT{
+				HeartbeatCutoff: time.Minute * 3,
+				PendingMsgTTL:   time.Minute * 3,
+			},
+			PingChecker: &pwTypes.PingCheckerT{
+				PingIdleAfter: time.Second * 15,
+				PongTimeout:   time.Second * 3,
+			},
+			WorkerPool: &pwTypes.WorkerPoolT{
 				Buffer:         100,
 				UpperThreshold: 80,
 				LowerThreshold: 20,
 			},
-			RateLimiter: configprovider.RateLimiterT{
+			RateLimiter: &pwTypes.RateLimiterT{
 				UserRate:       100,
 				UserBurst:      200,
 				AnonymousRate:  10,
 				AnonymousBurst: 20,
 			},
-			TimeLocation:  time.UTC,
-			TraceIDHeader: "X-Trace-ID",
-			IpHeader:      "X-Real-IP",
-			Cors: configprovider.CorsConfig{
+			ExtractHeader: &pwTypes.ExtractHeaderT{
+				TraceIDHeader: "X-Trace-ID",
+				IpHeader:      "X-Real-IP",
+			},
+			Cors: &pwTypes.CorsT{
 				Enabled:        true,
 				ExactlyOrigins: []string{},
 				RegexOrigins:   []string{`^(https?://)?localhost:(\d+)/?$`},
 			},
-			Otel: configprovider.OtelT{
-				Enabled: false,
+			Otel: &pwTypes.OtelT{
+				Enabled:  false,
+				LogLevel: 0,
 			},
-			Valkey: configprovider.ValkeyT{
+			Valkey: &pwTypes.ValkeyT{
 				PrimaryAddress: "localhost:29105",
 				ReplicaAddress: "localhost:29105",
 				Password:       "veryStrongP@ssw0rd",
 				DatabaseIdx:    0,
 			},
-			Postgres: configprovider.PostgresT{
+			Postgres: &pwTypes.PostgresT{
 				CreateTables: true,
 				Host:         "localhost",
 				Port:         29106,

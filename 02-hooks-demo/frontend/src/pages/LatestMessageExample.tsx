@@ -1,4 +1,4 @@
-import { usePipewaveLatestMessage } from "@pipewave/reactpkg/hooks";
+import { usePipewaveLatestMessage } from "@pipewave/react";
 
 const SESSION_INFO_UPDATE = "SESSION_INFO_UPDATE";
 const decoder = new TextDecoder();

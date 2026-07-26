@@ -1,9 +1,8 @@
 import {
-  usePipewaveStatus,
   usePipewaveSend,
-  usePipewaveResetConnection,
+  usePipewaveConnectionInfo,
   usePipewaveMessage,
-} from "@pipewave/reactpkg/hooks";
+} from "@pipewave/react";
 import { useState } from "react";
 
 const Encoder = new TextEncoder();
@@ -46,8 +45,8 @@ function InputArea({ isConnected }: InputAreaProps) {
 export function EchoApp() {
   const [messages, setMessages] = useState<string[]>([]);
 
-  const { status, isConnected, isSuspended } = usePipewaveStatus();
-  const { resetRetryCount } = usePipewaveResetConnection();
+  const { status, isConnected, isSuspended, resetRetryCount } =
+    usePipewaveConnectionInfo();
 
   usePipewaveMessage("ECHO_RES", async (data: Uint8Array) => {
     setMessages((prev) => [...prev, Decoder.decode(data)]);

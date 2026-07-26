@@ -1,4 +1,4 @@
-import { usePipewaveConnectionInfo } from "@pipewave/reactpkg/hooks";
+import { usePipewaveConnectionInfo } from "@pipewave/react";
 
 export function ConnectionStatusExample() {
   const {

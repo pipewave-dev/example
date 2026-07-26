@@ -12,10 +12,10 @@ import (
 	"time"
 
 	pipewave "github.com/pipewave-dev/go-pkg"
-	ddbRepo "github.com/pipewave-dev/go-pkg/core/repository/impl-postgres"
-	configprovider "github.com/pipewave-dev/go-pkg/provider/config-provider"
-	pubsubprovider "github.com/pipewave-dev/go-pkg/provider/pubsub"
-	queueprovider "github.com/pipewave-dev/go-pkg/provider/queue"
+	pwPubsub "github.com/pipewave-dev/go-pkg/export/adapters/pubsub/valkey"
+	pwQueue "github.com/pipewave-dev/go-pkg/export/adapters/queue/valkey"
+	pwRepo "github.com/pipewave-dev/go-pkg/export/adapters/repo/postgresql"
+	pwTypes "github.com/pipewave-dev/go-pkg/export/types"
 
 	handlemsg "hooksdemo/handle-msg"
 )
@@ -24,16 +24,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pw := pipewave.NewPipewave(pipewave.PipewaveConfig{
+	pw := pipewave.New(pipewave.PipewaveConfig{
 		ConfigStore:       getConfig(),
-		RepositoryFactory: ddbRepo.NewPostgresRepo,
-		QueueFactory:      queueprovider.QueueValkey,
-		PubsubFactory:     pubsubprovider.PubsubValkey,
+		RepositoryFactory: pwRepo.PostgresRepo,
+		QueueFactory:      pwQueue.QueueValkey,
+		PubsubFactory:     pwPubsub.PubsubValkey,
 	})
 
 	handler := handlemsg.New(pw)
 
-	pw.SetFns(&pipewave.FunctionStore{
+	pw.SetFns(&pwTypes.Fns{
 		InspectToken:      inspectToken,
 		HandleMessage:     handler,
 		OnNewConnection:   nil,
@@ -72,7 +72,7 @@ func main() {
 	pw.Shutdown()
 }
 
-func getConfig() configprovider.ConfigStore {
+func getConfig() pipewave.ConfigStore {
 	podName := envOr("POD_NAME", "pod-unknown")
 
 	valkeyAddr := envOr("VALKEY_ADDR", "localhost:6379")
@@ -84,49 +84,56 @@ func getConfig() configprovider.ConfigStore {
 	postgresPassword := envOr("POSTGRES_PASSWORD", "postgres")
 	postgresDB := envOr("POSTGRES_DB", "postgres")
 
-	return configprovider.FromGoStruct(
-		pipewave.ConfigEnv{
-			Env:           "echo-demo",
-			PodName:       podName,
-			ContainerID:   podName, // For demonstration purposes, we use the pod name as the container ID. In a production environment, you may prefer to use the actual container ID or generate a UUID for each instance by leaving this field empty.
+	return pipewave.ConfigFromStruct(
+		pwTypes.EnvType{
+			Info: &pwTypes.InfoT{
+				Env:         "echo-demo",
+				PodName:     podName,
+				ContainerID: podName, // For demonstration purposes, we use the pod name as the container ID. In a production environment, you may prefer to use the actual container ID or generate a UUID for each instance by leaving this field empty.
+			},
 			AutoMigration: envBoolOr("AUTO_MIGRATION", false),
-			PingChecker: configprovider.PingCheckerT{
+			AnonymousInstance: &pwTypes.AnonymousInstanceT{
+				Secret: "test-secret",
+			},
+			PingChecker: &pwTypes.PingCheckerT{
 				PingIdleAfter: 15 * time.Second,
 				PongTimeout:   3 * time.Second,
 			},
-			ActiveConnection: configprovider.ActiveConnectionT{
+			ActiveConnection: &pwTypes.ActiveConnectionT{
 				HeartbeatCutoff: time.Minute * 2,
 				PendingMsgTTL:   time.Minute * 2,
 			},
-			WorkerPool: configprovider.WorkerPoolT{
+			WorkerPool: &pwTypes.WorkerPoolT{
 				Buffer:         100,
 				UpperThreshold: 80,
 				LowerThreshold: 20,
 			},
-			RateLimiter: configprovider.RateLimiterT{
+			RateLimiter: &pwTypes.RateLimiterT{
 				UserRate:       100,
 				UserBurst:      200,
 				AnonymousRate:  10,
 				AnonymousBurst: 20,
 			},
-			TraceIDHeader: "X-Trace-ID",
-			IpHeader:      "X-Real-IP",
-			Cors: configprovider.CorsConfig{
+			ExtractHeader: &pwTypes.ExtractHeaderT{
+				TraceIDHeader: "X-Trace-ID",
+				IpHeader:      "X-Real-IP",
+			},
+			Cors: &pwTypes.CorsT{
 				Enabled:        true,
 				ExactlyOrigins: []string{},
 				RegexOrigins:   []string{`^(https?://)?localhost(:\d+)?/?$`},
 			},
-			Otel: configprovider.OtelT{
+			Otel: &pwTypes.OtelT{
 				Enabled:  false,
 				LogLevel: -4, // Debug level
 			},
-			Valkey: configprovider.ValkeyT{
+			Valkey: &pwTypes.ValkeyT{
 				PrimaryAddress: valkeyAddr,
 				ReplicaAddress: valkeyAddr,
 				Password:       valkeyPassword,
 				DatabaseIdx:    0,
 			},
-			Postgres: configprovider.PostgresT{
+			Postgres: &pwTypes.PostgresT{
 				CreateTables: true,
 				Host:         postgresHost,
 				Port:         postgresPort,

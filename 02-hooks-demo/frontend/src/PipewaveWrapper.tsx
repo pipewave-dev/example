@@ -2,7 +2,7 @@ import {
   PipewaveProvider,
   PipewaveModuleConfig,
   PipewaveDebugger,
-} from "@pipewave/reactpkg";
+} from "@pipewave/react";
 
 const accessToken = { value: "default" };
 const config = new PipewaveModuleConfig({
