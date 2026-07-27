@@ -43,7 +43,9 @@ SERVER:
     MODE: "webhook" # webhook -> inspect_token callback (mirrors 01-echo token-as-username)
   CALLBACKS:
     BASE_URL: "http://localhost:9000/pipewave/callback"
-    SIGNING_KEY_FILE: "webhook_ed25519.key"
+    SIGNATURE:
+      MODE: "enabled" # enabled | disabled
+      SIGNING_KEY_FILE: "webhook_ed25519.key"
     HANDLE_MESSAGE:
       MODE: "sync" # blocking POST; response becomes the ECHO_RES reply frame
       TIMEOUT: "5s"
