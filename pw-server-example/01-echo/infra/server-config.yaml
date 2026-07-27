@@ -1,0 +1,51 @@
+# server-config.yaml — config for the pipewave-server container (echo demo).
+# Core sections (INFO, VALKEY, POSTGRES, ...) plus the container-only SERVER section.
+# NOTE: the docker-compose override file rewrites VALKEY/POSTGRES/CALLBACKS
+# to in-network addresses; the values below are the standalone defaults.
+
+INFO:
+  ENV: "development" # required — EnvType.Validate() panics if blank
+  POD_NAME: "pw-server-echo"
+
+AUTO_MIGRATION: true
+
+ANONYMOUS_INSTANCE:
+  SECRET: "dev-anonymous-instance-secret-change-me" # required
+
+WORKER_POOL:
+  BUFFER: 100
+  UPPER_THRESHOLD: 80
+  LOWER_THRESHOLD: 20
+
+VALKEY:
+  PRIMARY_ADDRESS: "localhost:29103"
+  REPLICA_ADDRESS: "localhost:29103"
+  PASSWORD: "veryStrongP@ssw0rd"
+  DB_INDEX: 0
+
+POSTGRES:
+  CREATE_TABLES: true
+  HOST: "localhost"
+  PORT: 29104
+  DB_NAME: "postgres"
+  USER: "postgres"
+  PASSWORD: "postgres"
+  SSL_MODE: "disable"
+  MAX_CONNS: 15
+  MIN_CONNS: 1
+
+SERVER:
+  CLIENT_ADDR: ":8080"
+  ADMIN_ADDR: ":8081"
+  API_KEYS: ["change-me"] # required; echo demo doesn't call the admin API but a key must be set
+  REPOSITORY: "postgres"
+  AUTH:
+    MODE: "webhook" # webhook -> inspect_token callback (mirrors 01-echo token-as-username)
+  CALLBACKS:
+    BASE_URL: "http://localhost:9000/pipewave/callback"
+    SIGNING_KEY_FILE: "webhook_ed25519.key"
+    HANDLE_MESSAGE:
+      MODE: "sync" # blocking POST; response becomes the ECHO_RES reply frame
+      TIMEOUT: "5s"
+    SYNC_TIMEOUT: "3s"
+    ASYNC_RETRY_MAX: 6
