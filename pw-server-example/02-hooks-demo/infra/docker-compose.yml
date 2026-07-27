@@ -1,0 +1,74 @@
+services:
+  valkey:
+    build:
+      context: ./.docker/valkey
+      dockerfile: Dockerfile
+    ports:
+      - 29105:6379
+    command: valkey-server /usr/local/etc/valkey/valkey.conf
+    networks:
+      - pw-server-hooks
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+    ports:
+      - "29106:5432"
+    volumes:
+      - ./tmp/postgres-data:/var/lib/postgresql/data
+    networks:
+      - pw-server-hooks
+
+  pipewave-server:
+    # Build this image once from the pipewave-gopkg repo:
+    #   cd ../../../../pipewave-gopkg && docker build -t pipewave-server:dev .
+    image: pipewave-server:dev
+    ports:
+      - "8082:8080" # client listener (browsers)
+      - "8083:8081" # admin REST API
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./server-config.yaml:/etc/pipewave/config.yaml:ro
+      - ./server-config.yaml:/home/nonroot/etc/pipewave/config.yaml:ro
+      - pipewave-server-data:/home/nonroot
+    configs:
+      - source: pipewave-docker-overrides
+        target: /etc/pipewave/docker-overrides.yaml
+      - source: pipewave-docker-overrides
+        target: /home/nonroot/etc/pipewave/docker-overrides.yaml
+    command: ["-config", "/etc/pipewave/config.yaml,/etc/pipewave/docker-overrides.yaml"]
+    depends_on:
+      - valkey
+      - postgres
+    networks:
+      - pw-server-hooks
+
+networks:
+  pw-server-hooks:
+    driver: bridge
+
+volumes:
+  pipewave-server-data:
+
+configs:
+  pipewave-docker-overrides:
+    content: |
+      VALKEY:
+        PRIMARY_ADDRESS: "valkey:6379"
+        REPLICA_ADDRESS: "valkey:6379"
+      POSTGRES:
+        HOST: "postgres"
+        PORT: 5432
+      SERVER:
+        CALLBACKS:
+          BASE_URL: "http://host.docker.internal:9000/pipewave/callback"
