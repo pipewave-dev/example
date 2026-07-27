@@ -12,6 +12,15 @@ AUTO_MIGRATION: true
 ANONYMOUS_INSTANCE:
   SECRET: "dev-anonymous-instance-secret-change-me" # required
 
+# The browser calls the client listener (:8080) cross-origin from the Vite dev
+# server (:5173), so the preflight needs an Access-Control-Allow-Origin header.
+# Without this the /issue-tmp-token fetch is blocked and the client suspends.
+CORS:
+  ENABLED: true
+  EXACTLY_ORIGINS:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+
 WORKER_POOL:
   BUFFER: 100
   UPPER_THRESHOLD: 80

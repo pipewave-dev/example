@@ -5,7 +5,7 @@ import {
 } from "@pipewave/react";
 
 const config = new PipewaveModuleConfig({
-  backendEndpoint: "localhost:8080/pipewave",
+  backendEndpoint: "localhost:8080",
   insecure: true,
   getAccessToken: async () => {
     return "default";
