@@ -54,12 +54,25 @@ app.post(
       }
     }
 
-    let env: { data: unknown; meta: Meta };
+    let parsed: unknown;
     try {
-      env = JSON.parse(body.toString("utf8"));
+      parsed = JSON.parse(body.toString("utf8"));
     } catch {
       return res.status(400).json({ error: "bad envelope" });
     }
+
+    // 1b. Shape guard: reject a syntactically-valid JSON body that doesn't
+    // carry the envelope shape we depend on below (e.g. `{}`).
+    if (
+      typeof parsed !== "object" || parsed === null ||
+      typeof (parsed as { meta?: unknown }).meta !== "object" ||
+      (parsed as { meta?: unknown }).meta === null ||
+      typeof (parsed as { meta: Record<string, unknown> }).meta.sent_at !== "number" ||
+      typeof (parsed as { meta: Record<string, unknown> }).meta.event_type !== "string"
+    ) {
+      return res.status(400).json({ error: "bad envelope" });
+    }
+    const env = parsed as { data: unknown; meta: Meta };
 
     // 2. Replay protection: reject stale deliveries.
     if (Date.now() - env.meta.sent_at > MAX_SKEW_MS) {
