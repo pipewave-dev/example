@@ -30,7 +30,7 @@ services:
 
   pipewave-server:
     # Build this image once from the pipewave-gopkg repo:
-    #   cd ../../../../pipewave-gopkg && docker build -t pipewave-server:dev .
+    #   cd ../../../pipewave-gopkg && docker build -t pipewave-server:dev .
     image: pipewave-server:dev
     ports:
       - "8080:8080" # client listener (browsers)

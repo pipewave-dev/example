@@ -25,7 +25,7 @@ Build the `pipewave-server:dev` image once from the `pipewave-gopkg` repo
 (sibling checkout):
 
 ```sh
-cd ../../../../pipewave-gopkg
+cd ../../../pipewave-gopkg
 docker build -t pipewave-server:dev .
 ```
 
@@ -73,7 +73,7 @@ Four terminals. Ports 8080, 8081, 9000, 29103, 29104 must be free.
 Server-push (backend → client without a request) would use the admin REST API;
 the echo demo only needs the two synchronous callbacks, so the backend never
 calls it. See the admin API table in
-[`pipewave-gopkg/server/README.md`](../../../../pipewave-gopkg/server/README.md).
+[`pipewave-gopkg/server/README.md`](../../../pipewave-gopkg/server/README.md).
 
 ## Stopping
 
