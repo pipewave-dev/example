@@ -113,4 +113,17 @@ app.post(
 );
 
 await loadPublicKey();
-app.listen(PORT, () => console.log(`pw-server-echo backend listening on :${PORT}`));
+const server = app.listen(PORT);
+server.on("listening", () => console.log(`pw-server-echo backend listening on :${PORT}`));
+server.on("error", (err: NodeJS.ErrnoException) => {
+    // Without this handler an EADDRINUSE (e.g. the 02-hooks-demo backend
+    // already holds :9000) is swallowed: the process stays alive but never
+    // binds, so webhooks silently hit the other backend and fail signature
+    // verification. Fail loud instead.
+    if (err.code === "EADDRINUSE") {
+        console.error(`port :${PORT} is already in use — is another pw-server backend (e.g. 02-hooks-demo) running? Set PORT to a free port.`);
+    } else {
+        console.error(`failed to bind :${PORT}: ${String(err)}`);
+    }
+    process.exit(1);
+});

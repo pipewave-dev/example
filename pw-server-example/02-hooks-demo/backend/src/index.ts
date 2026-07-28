@@ -8,7 +8,7 @@ import { startClock } from "./broadcaster.ts";
 
 const PORT = Number(process.env.PORT ?? 9000);
 const ADMIN_URL = process.env.PIPEWAVE_ADMIN_URL ?? "http://localhost:8083";
-const API_KEY = process.env.PIPEWAVE_API_KEY ?? "hooks-demo-key";
+const API_KEY = process.env.PIPEWAVE_API_KEY ?? "hooks-demo-key"; // same with SERVER.API_KEYS value in server-config.yaml
 const MAX_SKEW_MS = 5 * 60 * 1000;
 
 // Every connection authenticates as user "default" (token-as-username), so all
@@ -150,4 +150,17 @@ app.post(
 
 await loadPublicKey();
 startClock(admin, DEFAULT_USER_ID);
-app.listen(PORT, () => console.log(`pw-server-hooks backend listening on :${PORT}`));
+const server = app.listen(PORT);
+server.on("listening", () => console.log(`pw-server-hooks backend listening on :${PORT}`));
+server.on("error", (err: NodeJS.ErrnoException) => {
+    // Without this handler an EADDRINUSE (e.g. the 01-echo backend already
+    // holds :9000) is swallowed: the process stays alive on the clock timer
+    // but never binds, so webhooks silently hit the other backend and fail
+    // signature verification. Fail loud instead.
+    if (err.code === "EADDRINUSE") {
+        console.error(`port :${PORT} is already in use — is another pw-server backend (e.g. 01-echo) running? Set PORT to a free port.`);
+    } else {
+        console.error(`failed to bind :${PORT}: ${String(err)}`);
+    }
+    process.exit(1);
+});
