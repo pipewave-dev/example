@@ -1,0 +1,20 @@
+{
+    "name": "frontend-vanilla",
+    "private": true,
+    "version": "0.0.0",
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "tsc -b && vite build",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "@pipewave/core": "0.0.2",
+        "@pipewave/vanilla": "0.0.2"
+    },
+    "devDependencies": {
+        "@types/node": "^24.12.0",
+        "typescript": "~5.9.3",
+        "vite": "^7.3.1"
+    }
+}

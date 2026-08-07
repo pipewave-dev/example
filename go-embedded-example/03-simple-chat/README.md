@@ -7,6 +7,6 @@ go run .
 ```
 - Run frontend.
 ```sh
-cd ./frontend
+cd ./frontend-react
 pnpm dev
 ```
