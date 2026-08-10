@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@pipewave/reactpkg': link:../../../pipewave-react
+  '@pipewave/reactpkg': link:../../../../pipewave-js-sdk
 
 importers:
 
