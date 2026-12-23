@@ -1,83 +1,44 @@
+# pipewave-server with its storage. Your backend runs on the host (`pnpm dev`).
+# Passwords are for local development only.
 services:
-  valkey:
-    build:
-      context: ./.docker/valkey
-      dockerfile: Dockerfile
+  pipewave-server:
+    # No image is published yet. Compose builds it from the Go repository on first
+    # start, which takes a few minutes, and reuses it afterwards.
+    image: pipewave-server:0.2.0-beta.1
+    build: https://github.com/pipewave-dev/go-pkg.git#v0.2.0-beta.1
     ports:
-      - 29103:6379
-    command: valkey-server /usr/local/etc/valkey/valkey.conf
-    networks:
-      - pw-server-echo
+      - "8080:8080" # clients
+      - "8081:8081" # admin REST API, keep it private in production
+    # The server reads the config twice and resolves its path in two ways. Both give
+    # the same file when the working directory is /.
+    working_dir: /
+    volumes:
+      - ./server-config.yaml:/etc/pipewave/config.yaml:ro
+      - signing-key:/home/nonroot # keeps the webhook signing key across restarts
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # needed on Linux to reach the host
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--requirepass", "veryStrongP@ssw0rd"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "veryStrongP@ssw0rd", "ping"]
+      interval: 2s
+      retries: 15
 
   postgres:
     image: postgres:16-alpine
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=postgres
+      POSTGRES_PASSWORD: postgres
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 2s
-      timeout: 5s
       retries: 15
-      start_period: 5s
-    ports:
-      - "29104:5432"
-    volumes:
-      - ./tmp/postgres-data:/var/lib/postgresql/data
-    networks:
-      - pw-server-echo
-
-  pipewave-server:
-    # Build this image once from the pipewave-gopkg repo:
-    #   cd ../../../../pipewave-gopkg && docker build -t pipewave-server:dev .
-    image: pipewave-server:dev
-    ports:
-      - "8080:8080" # client listener (browsers)
-      - "8081:8081" # admin REST API
-    # host.docker.internal lets the container reach the Node backend running on
-    # the host at :9000. Docker Desktop resolves it automatically; the
-    # extra_hosts entry makes it work on native-Linux Docker Engine too.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      # Mount the config at BOTH effective paths: the two startup loaders
-      # disagree on absolute-vs-cwd-relative resolution (WORKDIR is
-      # /home/nonroot). See pipewave-gopkg/docker-compose.yml for the details.
-      - ./server-config.yaml:/etc/pipewave/config.yaml:ro
-      - ./server-config.yaml:/home/nonroot/etc/pipewave/config.yaml:ro
-      # Persist the auto-generated Ed25519 signing key across recreation.
-      - pipewave-server-data:/home/nonroot
-    configs:
-      - source: pipewave-docker-overrides
-        target: /etc/pipewave/docker-overrides.yaml
-      - source: pipewave-docker-overrides
-        target: /home/nonroot/etc/pipewave/docker-overrides.yaml
-    # Docker appends command after the image ENTRYPOINT's -config, so -config
-    # is passed twice; Go's flag package lets the later value win — intentional.
-    command: ["-config", "/etc/pipewave/config.yaml,/etc/pipewave/docker-overrides.yaml"]
-    depends_on:
-      - valkey
-      - postgres
-    networks:
-      - pw-server-echo
-
-networks:
-  pw-server-echo:
-    driver: bridge
 
 volumes:
-  pipewave-server-data:
-
-configs:
-  pipewave-docker-overrides:
-    content: |
-      VALKEY:
-        PRIMARY_ADDRESS: "valkey:6379"
-        REPLICA_ADDRESS: "valkey:6379"
-      POSTGRES:
-        HOST: "postgres"
-        PORT: 5432
-      SERVER:
-        CALLBACKS:
-          BASE_URL: "http://host.docker.internal:9000/pipewave/callback"
+  signing-key:

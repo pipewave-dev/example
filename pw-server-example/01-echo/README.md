@@ -1,82 +1,72 @@
-# 01-echo (server mode)
+# Echo, with pipewave-server
 
-The same echo demo as [`../../01-echo`](../../01-echo), but the realtime core
-runs as the **standalone `pipewave-server` container** instead of being
-embedded via the Go `go-pkg` library.
-
-- **Embedded mode** (`../../01-echo`): a Go backend imports `go-pkg`, implements
-  `HandleMessage`/`inspectToken` in Go, and mounts `pw.Mux()`.
-- **Server mode** (this example): you run the `pipewave-server` container; it
-  calls your backend over signed HTTP webhooks. The echo logic here lives in a
-  **Node.js/TypeScript** backend — no Go, demonstrating that server mode works
-  from any language.
-
-The React frontend is copied **verbatim** from `../../01-echo`: the client
-`/gw` + `/issue-tmp-token` surface is identical in both modes.
+The [embedded echo example](../../go-embedded-example/01-echo) without Go. Pipewave runs as
+a separate server and calls a Node.js backend over signed HTTP webhooks.
 
 ```
-browser ──ws ECHO_REQ──▶ pipewave-server ──webhook handle_message──▶ Node backend
-browser ◀─ws ECHO_RES──  pipewave-server ◀──{ECHO_RES, "Got [..]"}──
+browser ──WebSocket── pipewave-server :8080 ──webhook── backend :9000
 ```
 
-## Prerequisites
-
-Build the `pipewave-server:dev` image once from the `pipewave-gopkg` repo
-(sibling checkout):
-
-```sh
-cd ../../../pipewave-gopkg
-docker build -t pipewave-server:dev .
-```
+| Look at | For |
+|---|---|
+| `backend/src/index.ts` | The webhook endpoint: `inspect_token` and `handle_message` |
+| `backend/src/verify.ts` | Verifying the Ed25519 signature |
+| `infra/server-config.yaml` | A minimal server configuration |
+| `frontend` | The same React client as in embedded mode, with another endpoint |
 
 ## Run
 
-Four terminals. Ports 8080, 8081, 9000, 29103, 29104 must be free.
-
-1. **Infra + pipewave-server** (valkey, postgres, the container):
-   ```sh
-   cd infra
-   docker compose up -d
-   ```
-   The container generates an Ed25519 signing key on first boot (persisted in a
-   named volume) and runs migrations against postgres.
-
-2. **App backend** (Node webhook receiver on :9000):
-   ```sh
-   cd backend
-   pnpm install
-   pnpm dev
-   ```
-   On start it fetches the webhook public key from the admin API
-   (`localhost:8081`) and verifies every callback's signature.
-
-3. **Frontend** (Vite dev server):
-   ```sh
-   cd frontend
-   pnpm install
-   pnpm dev
-   ```
-
-4. Open the printed Vite URL, type a message, press Send. You should see
-   `Got [<msg>] at HH:MM:SS`. The backend terminal logs `event=inspect_token`
-   (once per connection) and `event=handle_message` (per message).
-
-## How it maps to embedded mode
-
-| Embedded (`../../01-echo`) | Server (this example) |
-|---|---|
-| `inspectToken` Go func | `inspect_token` webhook → `backend/src/index.ts` |
-| `HandleMessage` Go func | `handle_message` webhook → `echoReply` in `backend/src/echo.ts` |
-| `pw.Mux()` mounted in your Go server | `pipewave-server` container (`infra/`) |
-| `pw.Services().SendToUser(...)` | admin REST `POST /api/v1/messages/user` (unused by echo) |
-
-Server-push (backend → client without a request) would use the admin REST API;
-the echo demo only needs the two synchronous callbacks, so the backend never
-calls it. See the admin API table in
-[`pipewave-gopkg/server/README.md`](../../../pipewave-gopkg/server/README.md).
-
-## Stopping
+Ports 8080, 8081 and 9000 must be free. Use three terminals.
 
 ```sh
-cd infra && docker compose down          # add -v to also drop the signing key + db volumes
+cd infra
+docker compose up -d --wait   # pipewave-server, Postgres, Valkey
 ```
+
+```sh
+cd backend
+pnpm install
+pnpm dev
+```
+
+```sh
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Open the printed URL, type a message and press Enter. You see `Got [hello] at 09:05:03`,
+and the backend logs `inspect_token` once and `handle_message` for every message.
+
+The token is the user name. This is not authentication: see `inspect_token` in
+`backend/src/index.ts`.
+
+## The server image
+
+There is no published image yet. `docker compose up` builds
+`pipewave-server:0.2.0-beta.1` from the Go repository the first time, which takes a few
+minutes. To build it yourself:
+
+```sh
+docker build -t pipewave-server:0.2.0-beta.1 \
+  https://github.com/pipewave-dev/go-pkg.git#v0.2.0-beta.1
+```
+
+## Embedded and server mode compared
+
+| Embedded | Server |
+|---|---|
+| `InspectToken` | `inspect_token` webhook |
+| `HandleMessage` | `handle_message` webhook |
+| `pw.Mux()` in your Go server | the `pipewave-server` container |
+| `pw.Services().SendToUser(...)` | `POST /api/v1/messages/user`, see [02-hooks-demo](../02-hooks-demo) |
+
+## Stop
+
+```sh
+cd infra
+docker compose down
+```
+
+Adding `-v` also deletes the signing key. The server then creates a new one, so restart the
+backend to load it.

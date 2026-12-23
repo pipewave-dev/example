@@ -1,166 +1,123 @@
 import express from "express";
-import type { Request, Response } from "express";
-import { dispatchMessage, stripBearer } from "./handlers.ts";
-import { verifySignature } from "./verify.ts";
 import { AdminClient } from "./admin.ts";
-import { formatSessionLines } from "./session.ts";
-import { startClock } from "./broadcaster.ts";
+import { handleMessage } from "./handlers.ts";
+import { fetchPublicKey, verifySignature } from "./verify.ts";
 
-const PORT = Number(process.env.PORT ?? 9000);
-const ADMIN_URL = process.env.PIPEWAVE_ADMIN_URL ?? "http://localhost:8083";
-const API_KEY = process.env.PIPEWAVE_API_KEY ?? "hooks-demo-key"; // same with SERVER.API_KEYS value in server-config.yaml
-const MAX_SKEW_MS = 5 * 60 * 1000;
+const PORT = 9000;
+const ADMIN_URL = "http://localhost:8083";
+const API_KEY = "dev-only-api-key"; // SERVER.API_KEYS in infra/server-config.yaml
+const MAX_AGE_MS = 5 * 60 * 1000;
+const DEMO_USER = "default"; // the frontend always signs in as this user
 
-// Every connection authenticates as user "default" (token-as-username), so all
-// server-push targets this single user — same as the Go demo's defaultUserID.
-const DEFAULT_USER_ID = "default";
-const MSG_SESSION_INFO_UPDATE = "SESSION_INFO_UPDATE";
-
-const admin = new AdminClient(ADMIN_URL, API_KEY);
-
-interface Meta {
-  sent_at: number;
-  id: string;
-  event_type: string;
+interface Auth {
+  user_id: string;
+  instance_id: string;
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const publicKey = await fetchPublicKey(ADMIN_URL, API_KEY);
+const admin = new AdminClient(ADMIN_URL, API_KEY);
+const app = express();
 
-// Push the current session list to the user. Delayed slightly so the new/closed
-// session is reflected in the service before we query it (matches the Go demo's
-// 500ms AfterFunc). Fire-and-forget: never blocks the webhook ack.
-function scheduleSessionInfoUpdate(userId: string): void {
-  if (!userId) return;
-  setTimeout(() => {
-    void (async () => {
-      const sessions = await admin.getUserSessions(userId);
-      await admin.sendToUser(userId, MSG_SESSION_INFO_UPDATE, new TextEncoder().encode(formatSessionLines(userId, sessions)));
-    })();
+// pipewave-server sends every event to this one URL. The signature covers the raw
+// bytes, so read the body unparsed.
+app.post("/pipewave/callback", express.raw({ type: "*/*", limit: "2mb" }), async (req, res) => {
+  // 1. Accept only requests signed by pipewave-server, and only recent ones.
+  if (!verifySignature(publicKey, req.body, req.header("X-Pipewave-Signature") ?? "")) {
+    res.status(401).json({ error: "bad signature" });
+    return;
+  }
+  const { data, meta } = JSON.parse(req.body.toString());
+  if (Date.now() - meta.sent_at > MAX_AGE_MS) {
+    res.status(401).json({ error: "request too old" });
+    return;
+  }
+  console.log(meta.event_type, meta.id);
+
+  // 2. Handle the event.
+  switch (meta.event_type) {
+    case "inspect_token": {
+      // Who is connecting? THIS IS NOT AUTHENTICATION: the token is the user name, so
+      // anyone can be anyone. A real application verifies the token here.
+      const userId = data.token.replace(/^Bearer /, "").trim();
+      if (!userId) {
+        res.status(401).json({ error: "missing token" });
+        return;
+      }
+      res.json({ user_id: userId, is_anonymous: false });
+      return;
+    }
+
+    case "handle_message": {
+      if (data.input_type === "ACK_DEMO") {
+        // Answer first. The acknowledgement comes from the same browser, so do not
+        // make its message wait for it.
+        res.json({ output_type: "", data: "" });
+        void runAckDemo(data.auth, Buffer.from(data.data, "base64").toString());
+        return;
+      }
+      const result = await handleMessage(data.input_type, Buffer.from(data.data, "base64"));
+      if (result === null) {
+        res.json({ output_type: "", data: "" }); // an empty type sends no reply
+      } else if ("error" in result) {
+        res.status(400).json({ error: result.error }); // this text reaches the client
+      } else {
+        res.json({ output_type: result.reply.type, data: result.reply.data.toString("base64") });
+      }
+      return;
+    }
+
+    case "on_new_connection_established":
+    case "on_close_connection":
+      res.status(200).end();
+      sessionsChanged(data.auth);
+      return;
+
+    default:
+      // on_new_connection: any 2xx admits the connection. Other events: 2xx means
+      // received, anything else makes pipewave-server retry.
+      res.status(200).end();
+  }
+});
+
+// Sends a notice and waits until the browser has it, then reports the outcome.
+async function runAckDemo(auth: Auth, target: string) {
+  const instanceId = target === "this session" ? auth.instance_id : "closed-session";
+  const started = Date.now();
+  try {
+    const acked = await admin.sendToSessionWithAck(
+      auth.user_id, instanceId, "NOTICE", "Your order has shipped.", 3000,
+    );
+    await admin.sendToUser(
+      auth.user_id, "ACK_RESULT", `${target}: acked=${acked} after ${Date.now() - started} ms`,
+    );
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Pushes the list of sessions to all sessions of the user. The short delay lets
+// pipewave-server finish adding or removing the session first.
+function sessionsChanged(auth: Auth) {
+  setTimeout(async () => {
+    try {
+      const sessions = await admin.getSessions(auth.user_id);
+      const lines = sessions.map((s) =>
+        [auth.user_id, s.instance_id, s.holder_id, s.connection_type, s.status, s.connected_at].join(" | "),
+      );
+      await admin.sendToUser(auth.user_id, "SESSION_INFO_UPDATE", lines.join("\n"));
+    } catch (error) {
+      console.error(error);
+    }
   }, 500);
 }
 
-// Fetch the webhook public key once from the admin API. PIPEWAVE_PUBLIC_KEY
-// overrides; empty string disables verification (dev only).
-let publicKeyB64: string | null = null;
-async function loadPublicKey(): Promise<void> {
-  if (process.env.PIPEWAVE_PUBLIC_KEY !== undefined) {
-    publicKeyB64 = process.env.PIPEWAVE_PUBLIC_KEY || null;
-    return;
-  }
-  try {
-    const res = await fetch(`${ADMIN_URL}/api/v1/webhook/public-key`, {
-      headers: { Authorization: `Bearer ${API_KEY}` },
-    });
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    const body = (await res.json()) as { public_key_in_base64: string };
-    publicKeyB64 = body.public_key_in_base64;
-    console.log("loaded webhook public key from admin API");
-  } catch (err) {
-    console.warn(`could not load public key (${String(err)}); signature verification DISABLED (dev only)`);
-    publicKeyB64 = null;
-  }
-}
+// Push a timestamp every 2 seconds. This needs no request from the browser.
+setInterval(() => {
+  const payload = `unix-ts: ${Math.floor(Date.now() / 1000)}`;
+  admin.sendToUser(DEMO_USER, "NEVER_STOP_CLOCK", payload).catch(console.error);
+}, 2000);
 
-const app = express();
-
-app.post(
-  "/pipewave/callback",
-  express.raw({ type: "*/*", limit: "1mb" }),
-  async (req: Request, res: Response) => {
-    const body = req.body as Buffer;
-
-    // 1. Verify signature (skipped only when no key is configured — dev).
-    if (publicKeyB64) {
-      const sig = req.header("X-Pipewave-Signature") ?? "";
-      if (!verifySignature(publicKeyB64, body, sig)) {
-        return res.status(401).json({ error: "bad signature" });
-      }
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(body.toString("utf8"));
-    } catch {
-      return res.status(400).json({ error: "bad envelope" });
-    }
-
-    // 1b. Shape guard: reject valid JSON lacking the envelope shape.
-    if (
-      typeof parsed !== "object" || parsed === null ||
-      typeof (parsed as { meta?: unknown }).meta !== "object" ||
-      (parsed as { meta?: unknown }).meta === null ||
-      typeof (parsed as { meta: Record<string, unknown> }).meta.sent_at !== "number" ||
-      typeof (parsed as { meta: Record<string, unknown> }).meta.event_type !== "string"
-    ) {
-      return res.status(400).json({ error: "bad envelope" });
-    }
-    const env = parsed as { data: unknown; meta: Meta };
-
-    // 2. Replay protection: reject stale deliveries.
-    if (Date.now() - env.meta.sent_at > MAX_SKEW_MS) {
-      console.warn(`stale, not process: event=${env.meta.event_type} id=${env.meta.id}`);
-      return res.status(200).end();
-    }
-
-    console.log(`event=${env.meta.event_type} id=${env.meta.id}`);
-
-    // 3. Dispatch on event type.
-    switch (env.meta.event_type) {
-      case "inspect_token": {
-        const data = env.data as { token?: string };
-        const userId = stripBearer(data.token ?? "");
-        return res.json({ user_id: userId, is_anonymous: userId === "", metadata: null });
-      }
-
-      case "handle_message": {
-        const data = env.data as { input_type: string; data: string };
-        const inBytes = Buffer.from(data.data, "base64");
-        const result = dispatchMessage(data.input_type, inBytes);
-        switch (result.kind) {
-          case "error":
-            // 4xx with {error} is surfaced to the client verbatim as an error frame.
-            return res.status(400).json({ error: result.message });
-          case "noReply":
-            return res.json({ output_type: "", data: "" });
-          case "reply":
-            if (result.delaySec) await sleep(result.delaySec * 1000);
-            return res.json({
-              output_type: result.outputType,
-              data: Buffer.from(result.data).toString("base64"),
-            });
-        }
-        return; // unreachable; satisfies noImplicitReturns
-      }
-
-      case "on_new_connection":
-        return res.status(200).end(); // 2xx admits the connection
-
-      case "on_new_connection_established":
-      case "on_close_connection": {
-        const auth = (env.data as { auth?: { user_id?: string } }).auth;
-        scheduleSessionInfoUpdate(auth?.user_id ?? "");
-        return res.status(200).end();
-      }
-
-      default: // other async lifecycle events: acknowledge receipt
-        return res.status(200).end();
-    }
-  },
-);
-
-await loadPublicKey();
-startClock(admin, DEFAULT_USER_ID);
-const server = app.listen(PORT);
-server.on("listening", () => console.log(`pw-server-hooks backend listening on :${PORT}`));
-server.on("error", (err: NodeJS.ErrnoException) => {
-    // Without this handler an EADDRINUSE (e.g. the 01-echo backend already
-    // holds :9000) is swallowed: the process stays alive on the clock timer
-    // but never binds, so webhooks silently hit the other backend and fail
-    // signature verification. Fail loud instead.
-    if (err.code === "EADDRINUSE") {
-        console.error(`port :${PORT} is already in use — is another pw-server backend (e.g. 01-echo) running? Set PORT to a free port.`);
-    } else {
-        console.error(`failed to bind :${PORT}: ${String(err)}`);
-    }
-    process.exit(1);
+app.listen(PORT, (error) => {
+  if (error) throw error; // for example, the port is in use
+  console.log(`listening on http://localhost:${PORT}`);
 });

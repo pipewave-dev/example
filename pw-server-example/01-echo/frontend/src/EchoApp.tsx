@@ -5,22 +5,21 @@ import {
 } from "@pipewave/react";
 import { useState } from "react";
 
-const Encoder = new TextEncoder();
-const Decoder = new TextDecoder();
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
-interface InputAreaProps {
-  isConnected: boolean;
-}
-
-function InputArea({ isConnected }: InputAreaProps) {
+function InputArea({ isConnected }: { isConnected: boolean }) {
   const [input, setInput] = useState("");
   const { send } = usePipewaveSend();
-  const handleSend = (text: string) => {
+  const canSend = isConnected && input.trim() !== "";
+
+  const handleSend = () => {
+    if (!canSend) return;
     send({
       id: crypto.randomUUID(),
       msgType: "ECHO_REQ",
-      data: Encoder.encode(text),
-    });
+      data: encoder.encode(input),
+    }).catch(console.error); // rejects when the connection is not open
     setInput("");
   };
 
@@ -29,37 +28,33 @@ function InputArea({ isConnected }: InputAreaProps) {
       <input
         value={input}
         onChange={(e) => setInput(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && handleSend(input)}
+        onKeyDown={(e) => e.key === "Enter" && handleSend()}
         placeholder="Type a message..."
       />
-      <button
-        onClick={() => handleSend(input)}
-        disabled={!isConnected || !input.trim()}
-      >
+      <button onClick={handleSend} disabled={!canSend}>
         Send
       </button>
     </div>
   );
 }
 
-export function EchoApp() {
+export default function EchoApp() {
   const [messages, setMessages] = useState<string[]>([]);
-
   const { status, isConnected, isSuspended, resetRetryCount } =
     usePipewaveConnectionInfo();
 
-  usePipewaveMessage("ECHO_RES", async (data: Uint8Array) => {
-    setMessages((prev) => [...prev, Decoder.decode(data)]);
+  usePipewaveMessage("ECHO_RES", async (data) => {
+    setMessages((prev) => [...prev, decoder.decode(data)]);
   });
 
   return (
     <div>
       <InputArea isConnected={isConnected} />
-
       <p>
         Status:{" "}
         <span style={{ color: isConnected ? "green" : "red" }}>{status}</span>
       </p>
+      {/* SUSPEND means the SDK gave up reconnecting and waits for the user. */}
       {isSuspended && <button onClick={resetRetryCount}>Retry</button>}
       {messages.map((msg, i) => (
         <p key={i}>{msg}</p>

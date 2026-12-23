@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { usePipewaveSend, usePipewaveMessage } from "@pipewave/react";
 
-const ECHO = "ECHO";
-const ECHO_RESPONSE = "ECHO_RESPONSE";
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
@@ -11,7 +9,9 @@ export function MessageSubscribeExample() {
   const [messages, setMessages] = useState<string[]>([]);
   const [input, setInput] = useState("");
 
-  usePipewaveMessage(ECHO_RESPONSE, async (data) => {
+  // Runs for every ECHO_RESPONSE. The handler always sees the latest render, so it
+  // needs no useCallback.
+  usePipewaveMessage("ECHO_RESPONSE", async (data) => {
     setMessages((prev) => [...prev, decoder.decode(data)]);
   });
 
@@ -19,33 +19,25 @@ export function MessageSubscribeExample() {
     if (!input.trim()) return;
     send({
       id: crypto.randomUUID(),
-      msgType: ECHO,
+      msgType: "ECHO",
       data: encoder.encode(input),
-    });
+    }).catch(console.error);
     setInput("");
   };
 
   return (
     <div>
-      <p>
-        Subscribes to <code>{ECHO_RESPONSE}</code>. Backend echoes back what you
-        send.
-      </p>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSend()}
-          placeholder="Type to echo..."
-          style={{ flex: 1, padding: 6 }}
-        />
-        <button onClick={handleSend}>Echo</button>
-      </div>
-      <ul style={{ listStyle: "none", padding: 0 }}>
+      <p>The backend echoes what you send.</p>
+      <input
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && handleSend()}
+        placeholder="Type to echo..."
+      />
+      <button onClick={handleSend}>Echo</button>
+      <ul>
         {messages.map((m, i) => (
-          <li key={i} style={{ padding: "2px 0" }}>
-            ← {m}
-          </li>
+          <li key={i}>{m}</li>
         ))}
       </ul>
     </div>

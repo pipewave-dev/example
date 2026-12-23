@@ -1,58 +1,42 @@
-# server-config.yaml — config for the pipewave-server container (hooks demo).
-# Core sections plus the container-only SERVER section. The docker-compose
-# override rewrites VALKEY/POSTGRES/CALLBACKS to in-network addresses.
-
+# Only settings without a usable default are listed. Host names are the service names
+# in docker-compose.yml. All secrets are for local development only.
 INFO:
-  ENV: "development" # required — EnvType.Validate() panics if blank
-  POD_NAME: "pw-server-hooks"
+  ENV: "development"
 
-AUTO_MIGRATION: true
+AUTO_MIGRATION: true # create the tables on first start
 
 ANONYMOUS_INSTANCE:
-  SECRET: "dev-anonymous-instance-secret-change-me" # required
+  SECRET: "dev-only-secret" # same value on every replica
 
 CORS:
   ENABLED: true
-  EXACTLY_ORIGINS:
-    - "http://localhost:5173"
-    - "http://127.0.0.1:5173"
+  REGEX_ORIGINS: ['http://localhost:\d+'] # the Vite dev server
 
-WORKER_POOL:
-  BUFFER: 100
-  UPPER_THRESHOLD: 80
-  LOWER_THRESHOLD: 20
+ACTIVE_CONNECTION:
+  # How long messages are kept for a session that lost its connection, counted from
+  # its last heartbeat.
+  HEARTBEAT_CUTOFF: "2m"
 
 VALKEY:
-  PRIMARY_ADDRESS: "localhost:29105"
-  REPLICA_ADDRESS: "localhost:29105"
+  PRIMARY_ADDRESS: "valkey:6379"
+  REPLICA_ADDRESS: "valkey:6379"
   PASSWORD: "veryStrongP@ssw0rd"
-  DB_INDEX: 0
 
 POSTGRES:
-  CREATE_TABLES: true
-  HOST: "localhost"
-  PORT: 29106
+  HOST: "postgres"
+  PORT: 5432
   DB_NAME: "postgres"
   USER: "postgres"
   PASSWORD: "postgres"
   SSL_MODE: "disable"
-  MAX_CONNS: 15
-  MIN_CONNS: 1
 
 SERVER:
-  CLIENT_ADDR: ":8080"
-  ADMIN_ADDR: ":8081"
-  API_KEYS: ["hooks-demo-key"] # backend calls the admin API for server-push
-  REPOSITORY: "postgres"
+  API_KEYS: ["dev-only-api-key"] # the backend sends it to the admin API
   AUTH:
-    MODE: "webhook" # inspect_token callback (token-as-username)
+    MODE: "webhook" # ask the backend who is connecting (inspect_token)
   CALLBACKS:
-    BASE_URL: "http://localhost:9000/pipewave/callback"
+    BASE_URL: "http://host.docker.internal:9000/pipewave/callback"
     SIGNATURE:
-      MODE: "enabled"
-      SIGNING_KEY_FILE: "webhook_ed25519.key"
+      SIGNING_KEY_FILE: "/home/nonroot/webhook_ed25519.key" # created on first start
     HANDLE_MESSAGE:
-      MODE: "sync" # blocking POST; response becomes the reply frame
-      TIMEOUT: "8s" # REQ_RES sleeps up to 6s; keep headroom above that
-    SYNC_TIMEOUT: "3s"
-    ASYNC_RETRY_MAX: 6
+      TIMEOUT: "8s" # REQ_RES takes up to 6 seconds

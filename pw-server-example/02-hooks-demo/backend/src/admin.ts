@@ -1,59 +1,60 @@
-import type { AdminSession } from "./session.ts";
+export interface Session {
+  instance_id: string;
+  holder_id: string; // the pipewave-server replica that holds the connection
+  connection_type: string;
+  status: string;
+  connected_at: string;
+}
 
-/**
- * Thin client for the pipewave-server admin REST API (the server-mode
- * replacement for pw.Services() calls in embedded mode). Best-effort: every
- * method logs and swallows failures so a transient admin-API error never
- * crashes the webhook receiver.
- */
+/** The part of the pipewave-server admin REST API that this example uses. */
 export class AdminClient {
   constructor(
     private readonly baseUrl: string,
     private readonly apiKey: string,
   ) {}
 
-  private headers(): Record<string, string> {
-    return {
-      Authorization: `Bearer ${this.apiKey}`,
-      "Content-Type": "application/json",
-    };
+  /** Sends to every session of the user. */
+  async sendToUser(userId: string, msgType: string, payload: string): Promise<void> {
+    await this.request("POST", "/api/v1/messages/user", {
+      user_id: userId,
+      msg_type: msgType,
+      payload: Buffer.from(payload).toString("base64"),
+    });
   }
 
-  /** POST /api/v1/messages/user — push to every session of a user. */
-  async sendToUser(userId: string, msgType: string, payload: Uint8Array): Promise<void> {
-    try {
-      const res = await fetch(`${this.baseUrl}/api/v1/messages/user`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({
-          user_id: userId,
-          msg_type: msgType,
-          payload: Buffer.from(payload).toString("base64"),
-        }),
-      });
-      if (!res.ok) {
-        console.warn(`sendToUser ${msgType} -> ${userId} failed: status ${res.status}`);
-      }
-    } catch (err) {
-      console.warn(`sendToUser ${msgType} -> ${userId} error: ${String(err)}`);
-    }
+  /**
+   * Sends to one session and waits until its SDK confirms that the message arrived.
+   * Resolves to false on timeout, and at once when the session does not exist.
+   */
+  async sendToSessionWithAck(
+    userId: string,
+    instanceId: string,
+    msgType: string,
+    payload: string,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    const body = await this.request<{ acked: boolean }>("POST", "/api/v1/messages/session", {
+      user_id: userId,
+      instance_id: instanceId,
+      msg_type: msgType,
+      payload: Buffer.from(payload).toString("base64"),
+      ack_timeout_ms: timeoutMs,
+    });
+    return body.acked;
   }
 
-  /** GET /api/v1/sessions/{user_id} — current sessions; [] on any failure. */
-  async getUserSessions(userId: string): Promise<AdminSession[]> {
-    try {
-      const res = await fetch(`${this.baseUrl}/api/v1/sessions/${encodeURIComponent(userId)}`, {
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-      });
-      if (!res.ok) {
-        console.warn(`getUserSessions ${userId} failed: status ${res.status}`);
-        return [];
-      }
-      const body = (await res.json()) as { sessions?: AdminSession[] };
-      return body.sessions ?? [];
-    } catch (err) {
-      console.warn(`getUserSessions ${userId} error: ${String(err)}`);
-      return [];
-    }
+  async getSessions(userId: string): Promise<Session[]> {
+    const body = await this.request<{ sessions: Session[] | null }>("GET", `/api/v1/sessions/${encodeURIComponent(userId)}`);
+    return body.sessions ?? [];
+  }
+
+  private async request<T>(method: string, path: string, body?: object): Promise<T> {
+    const res = await fetch(this.baseUrl + path, {
+      method,
+      headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status} ${await res.text()}`);
+    return (await res.json()) as T;
   }
 }

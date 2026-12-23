@@ -4,19 +4,14 @@ import {
   PipewaveDebugger,
 } from "@pipewave/react";
 
-// Server mode: the browser connects to the pipewave-server container's client
-// listener (host port 8082). In embedded mode this pointed at the Go app's
-// mounted mux; the client-facing surface is otherwise identical.
+// Keep the config at module scope: a new object means a new connection.
 const config = new PipewaveModuleConfig({
-  backendEndpoint: "localhost:8082",
-  enableLongPollingFallback: true,
-  insecure: true,
+  backendEndpoint: "localhost:8082", // pipewave-server. No http:// or ws://
+  insecure: true, // use http and ws, for local development only
+  // Return your real access token here. This backend takes it as the user name.
   getAccessToken: async () => "default",
-  retry: {
-    maxRetry: 5,
-    initialRetryDelay: 1000,
-    maxRetryDelay: 3000,
-  },
+  // Give up after 5 failed attempts. The status is then SUSPEND, see card 1.
+  retry: { maxRetry: 5, initialRetryDelay: 1000, maxRetryDelay: 3000 },
 });
 
 export default function PipewaveWrapper(props: React.PropsWithChildren) {

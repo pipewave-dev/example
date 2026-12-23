@@ -1,62 +1,35 @@
-# server-config.yaml — config for the pipewave-server container (echo demo).
-# Core sections (INFO, VALKEY, POSTGRES, ...) plus the container-only SERVER section.
-# NOTE: the docker-compose override file rewrites VALKEY/POSTGRES/CALLBACKS
-# to in-network addresses; the values below are the standalone defaults.
-
+# Only settings without a usable default are listed. Host names are the service names
+# in docker-compose.yml. All secrets are for local development only.
 INFO:
-  ENV: "development" # required — EnvType.Validate() panics if blank
-  POD_NAME: "pw-server-echo"
+  ENV: "development"
 
-AUTO_MIGRATION: true
+AUTO_MIGRATION: true # create the tables on first start
 
 ANONYMOUS_INSTANCE:
-  SECRET: "dev-anonymous-instance-secret-change-me" # required
+  SECRET: "dev-only-secret" # same value on every replica
 
-# The browser calls the client listener (:8080) cross-origin from the Vite dev
-# server (:5173), so the preflight needs an Access-Control-Allow-Origin header.
-# Without this the /issue-tmp-token fetch is blocked and the client suspends.
 CORS:
   ENABLED: true
-  EXACTLY_ORIGINS:
-    - "http://localhost:5173"
-    - "http://127.0.0.1:5173"
-
-WORKER_POOL:
-  BUFFER: 100
-  UPPER_THRESHOLD: 80
-  LOWER_THRESHOLD: 20
+  REGEX_ORIGINS: ['http://localhost:\d+'] # the Vite dev server
 
 VALKEY:
-  PRIMARY_ADDRESS: "localhost:29103"
-  REPLICA_ADDRESS: "localhost:29103"
+  PRIMARY_ADDRESS: "valkey:6379"
+  REPLICA_ADDRESS: "valkey:6379"
   PASSWORD: "veryStrongP@ssw0rd"
-  DB_INDEX: 0
 
 POSTGRES:
-  CREATE_TABLES: true
-  HOST: "localhost"
-  PORT: 29104
+  HOST: "postgres"
+  PORT: 5432
   DB_NAME: "postgres"
   USER: "postgres"
   PASSWORD: "postgres"
   SSL_MODE: "disable"
-  MAX_CONNS: 15
-  MIN_CONNS: 1
 
 SERVER:
-  CLIENT_ADDR: ":8080"
-  ADMIN_ADDR: ":8081"
-  API_KEYS: ["change-me"] # required; echo demo doesn't call the admin API but a key must be set
-  REPOSITORY: "postgres"
+  API_KEYS: ["dev-only-api-key"] # the backend sends it to the admin API
   AUTH:
-    MODE: "webhook" # webhook -> inspect_token callback (mirrors 01-echo token-as-username)
+    MODE: "webhook" # ask the backend who is connecting (inspect_token)
   CALLBACKS:
-    BASE_URL: "http://localhost:9000/pipewave/callback"
+    BASE_URL: "http://host.docker.internal:9000/pipewave/callback"
     SIGNATURE:
-      MODE: "enabled" # enabled | disabled
-      SIGNING_KEY_FILE: "webhook_ed25519.key"
-    HANDLE_MESSAGE:
-      MODE: "sync" # blocking POST; response becomes the ECHO_RES reply frame
-      TIMEOUT: "5s"
-    SYNC_TIMEOUT: "3s"
-    ASYNC_RETRY_MAX: 6
+      SIGNING_KEY_FILE: "/home/nonroot/webhook_ed25519.key" # created on first start

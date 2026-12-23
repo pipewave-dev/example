@@ -1,62 +1,34 @@
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+export type Result =
+  | { reply: { type: string; data: Buffer } }
+  | { error: string }
+  | null; // no reply
 
-// C2S message types (client → server).
-export const MSG_ECHO = "ECHO";
-export const MSG_FIRE_AND_FORGET = "FIRE_AND_FORGET";
-export const MSG_ERROR_TEST = "ERROR_TEST";
-export const MSG_REQ_RES = "REQ_RES";
-export const MSG_PING = "PING";
+const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
-// S2C message types (server → client) used by handle_message replies.
-export const MSG_ECHO_RESPONSE = "ECHO_RESPONSE";
-export const MSG_PONG = "PONG";
+/** The possible outcomes of a client message: a reply, no reply, an error, a slow reply. */
+export async function handleMessage(type: string, data: Buffer): Promise<Result> {
+  switch (type) {
+    case "ECHO":
+      return { reply: { type: "ECHO_RESPONSE", data } };
 
-/** Outcome of handling one client message. `delaySec` (REQ_RES only) tells the
- *  caller to sleep that many seconds before sending the reply frame. */
-export type DispatchResult =
-  | { kind: "reply"; outputType: string; data: Uint8Array; delaySec?: number }
-  | { kind: "noReply" }
-  | { kind: "error"; message: string };
+    case "PING":
+      return { reply: { type: "PONG", data } };
 
-/**
- * Pure port of the Go demo's HandleMessage switch. No I/O — server-push
- * (NEVER_STOP_CLOCK, SESSION_INFO_UPDATE) is handled elsewhere.
- */
-export function dispatchMessage(inputType: string, inBytes: Uint8Array): DispatchResult {
-  switch (inputType) {
-    case MSG_ECHO:
-      return { kind: "reply", outputType: MSG_ECHO_RESPONSE, data: inBytes };
+    case "FIRE_AND_FORGET":
+      console.log("fire and forget:", data.toString());
+      return null;
 
-    case MSG_PING:
-      return { kind: "reply", outputType: MSG_PONG, data: inBytes };
+    case "ERROR_TEST":
+      // Arrives in usePipewaveError, under the type of the request.
+      return { error: `intentional error from server: ${data}` };
 
-    case MSG_FIRE_AND_FORGET:
-      return { kind: "noReply" };
-
-    case MSG_ERROR_TEST:
-      return { kind: "error", message: `intentional error from server: ${decoder.decode(inBytes)}` };
-
-    case MSG_REQ_RES: {
-      // Short (<5 chars) messages ack within the client's 5s timeout; 5+ chars
-      // sleep 5–6s and time out — matches the Go demo (min(len, 6)).
-      const delaySec = Math.min(decoder.decode(inBytes).length, 6);
-      return {
-        kind: "reply",
-        outputType: MSG_REQ_RES,
-        data: encoder.encode("Your request has been processed."),
-        delaySec,
-      };
-    }
+    case "REQ_RES":
+      // One second per character, at most 6. The browser waits 5 seconds.
+      // Replying with the type of the request is what makes sendWaitAck resolve.
+      await sleep(Math.min(data.length, 6));
+      return { reply: { type: "REQ_RES", data: Buffer.from("Your request has been processed.") } };
 
     default:
-      return { kind: "noReply" };
+      return { error: `unsupported message type: ${type}` };
   }
-}
-
-/** Trim whitespace and a leading "Bearer " — mirrors the Go demo's trimToken. */
-export function stripBearer(token: string): string {
-  let t = token.trim();
-  if (t.startsWith("Bearer ")) t = t.slice("Bearer ".length);
-  return t.trim();
 }

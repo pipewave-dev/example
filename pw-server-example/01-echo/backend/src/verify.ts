@@ -1,23 +1,36 @@
-import { createPublicKey, verify as cryptoVerify } from "node:crypto";
+import { createPublicKey, verify } from "node:crypto";
 
-// Fixed SPKI DER prefix for an Ed25519 public key (RFC 8410). The raw 32-byte
-// key is appended to form a 44-byte SPKI structure Node can import.
-const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+// Node imports Ed25519 keys as SPKI. This is the fixed SPKI header (RFC 8410) that
+// goes in front of the 32 raw key bytes.
+const SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
-/**
- * Verify an Ed25519 signature over the raw request body.
- * pubKeyB64 is the raw 32-byte key (base64) from GET /api/v1/webhook/public-key.
- * Returns false on any malformed input instead of throwing.
- */
-export function verifySignature(pubKeyB64: string, body: Buffer, sigB64: string): boolean {
+/** Checks the X-Pipewave-Signature header against the raw request body. */
+export function verifySignature(publicKeyB64: string, body: Buffer, signatureB64: string): boolean {
   try {
-    const raw = Buffer.from(pubKeyB64, "base64");
-    if (raw.length !== 32) return false;
-    const spki = Buffer.concat([ED25519_SPKI_PREFIX, raw]);
-    const keyObject = createPublicKey({ key: spki, format: "der", type: "spki" });
-    const sig = Buffer.from(sigB64, "base64");
-    return cryptoVerify(null, body, keyObject, sig);
+    const key = createPublicKey({
+      key: Buffer.concat([SPKI_PREFIX, Buffer.from(publicKeyB64, "base64")]),
+      format: "der",
+      type: "spki",
+    });
+    return verify(null, body, key, Buffer.from(signatureB64, "base64"));
   } catch {
-    return false;
+    return false; // malformed key or signature
+  }
+}
+
+/** Reads the public key from the admin API, waiting until pipewave-server is up. */
+export async function fetchPublicKey(adminUrl: string, apiKey: string): Promise<string> {
+  for (;;) {
+    try {
+      const res = await fetch(`${adminUrl}/api/v1/webhook/public-key`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { public_key_in_base64: string };
+      return body.public_key_in_base64;
+    } catch (error) {
+      console.log(`waiting for pipewave-server at ${adminUrl}: ${error}`);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
   }
 }
