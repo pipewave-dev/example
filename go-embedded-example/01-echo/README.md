@@ -1,62 +1,49 @@
+# Echo, embedded in Go
 
-# Echo example
+The smallest complete Pipewave application. The browser sends `ECHO_REQ`, the Go backend
+replies with `ECHO_RES`. There is one backend and three clients to compare:
 
-A minimal Pipewave app: the frontend sends an `ECHO_REQ` message, the Go backend
-replies with `ECHO_RES`.
+| Folder | Package | Look at |
+|---|---|---|
+| [backend](backend) | `github.com/pipewave-dev/go-pkg` | `main.go`, `handler.go` |
+| [frontend-react](frontend-react) | `@pipewave/react` | `src/PipewaveWrapper.tsx`, `src/EchoApp.tsx` |
+| [frontend-vue](frontend-vue) | `@pipewave/vue` | `src/main.ts`, `src/components/EchoApp.vue` |
+| [frontend-vanilla](frontend-vanilla) | `@pipewave/vanilla` | `src/pipewave.ts`, `src/EchoApp.ts` |
 
-The same app is implemented three times, once per frontend SDK, so you can
-compare the adapters side by side:
+## Run
 
-| Folder | SDK package | Entry point |
-| --- | --- | --- |
-| [`frontend-react/`](./frontend-react) | `@pipewave/react` | `src/PipewaveWrapper.tsx` (`<PipewaveProvider>`) |
-| [`frontend-vue/`](./frontend-vue) | `@pipewave/vue` | `src/main.ts` (`createPipewavePlugin`) |
-| [`frontend-vanilla/`](./frontend-vanilla) | `@pipewave/vanilla` | `src/pipewave.ts` (`createPipewave`) |
+Ports 8080, 29103 and 29104 must be free.
 
-All three talk to the same backend, so you only need to run the backend once.
-
-# How to run example
-- Run backend. Ensure port 8080, 29103 and 29104 is idle
 ```sh
-cd ./backend
-docker compose up -d
+cd backend
+docker compose up -d --wait   # Postgres and Valkey
 go run .
 ```
-- Run a frontend. Pick whichever SDK you want to try:
+
+In a second terminal:
+
 ```sh
-cd ./frontend-react    # or ./frontend-vue, ./frontend-vanilla
+cd frontend-react             # or frontend-vue, frontend-vanilla
 pnpm install
 pnpm dev
 ```
 
-> The `@pipewave/*` packages are hosted on the internal Verdaccio registry.
-> Each frontend ships a `.npmrc` pointing `@pipewave` at it — keep that file, or
-> `pnpm` will look the packages up on npmjs.org and fail.
+Open the printed URL, type a message and press Enter. You see `Got [hello] at 09:05:03`.
 
-## How the three SDKs differ
+The token is the user name. This is not authentication: see `inspectToken` in `main.go`.
 
-**React** — wrap the tree in `<PipewaveProvider>`, then call hooks:
-```tsx
-const { status, isConnected } = usePipewaveConnectionInfo();
-usePipewaveMessage("ECHO_RES", async (data) => { /* ... */ });
+## Older React versions
+
+`@pipewave/react` works with React 17 or newer. To try React 18:
+
+```sh
+cd frontend-react
+pnpm add react@18 react-dom@18
+pnpm add -D @types/react@18 @types/react-dom@18
 ```
 
-**Vue** — install the plugin on the app, then call composables. They return
-refs, so templates unwrap them automatically:
-```ts
-app.use(createPipewavePlugin(config))
-// in a component:
-const { status, isConnected } = usePipewaveConnectionInfo()
-usePipewaveMessage('ECHO_RES', async (data) => { /* ... */ })
-```
+React 17 also needs `ReactDOM.render` instead of `createRoot` in `src/main.tsx`.
 
-**Vanilla** — no provider and no reactivity. You create one client, subscribe
-with plain callbacks, and update the DOM yourself:
-```ts
-const pipewave = createPipewave(config)
-pipewave.onMessage('ECHO_RES', async (data) => { /* ... */ })
-pipewave.connect()
-```
-Note that the vanilla client has no reactive `status`. Call `getStatus()` from
-the connection lifecycle callbacks (`onOpen` / `onClose` / `onConnectionError` /
-`onMaxRetry`) to keep the UI in sync — see `src/EchoApp.ts`.
+## Stop
+
+Press Ctrl+C in both terminals, then run `docker compose down` in `backend`.

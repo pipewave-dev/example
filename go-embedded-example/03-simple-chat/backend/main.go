@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"log"
 	"net/http"
-	"os"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -18,114 +18,84 @@ import (
 )
 
 func main() {
-	fmt.Println("hello")
-
+	// 1. Create the module. New connects to Postgres and Valkey and panics if it cannot.
 	pw := pipewave.New(pipewave.PipewaveConfig{
-		ConfigStore:       getConfig(),
+		ConfigStore:       pipewave.ConfigFromStruct(config()),
 		RepositoryFactory: pwRepo.PostgresRepo,
 		QueueFactory:      pwQueue.QueueValkey,
 		PubsubFactory:     pwPubsub.PubsubValkey,
-		// SlogIns           -> Give your slog instance (default is slog.Default())
 	})
+
+	// 2. Tell Pipewave who is connecting and what to do with their messages.
 	pw.SetFns(&pwTypes.Fns{
-		InspectToken:      inspectToken,
-		HandleMessage:     &handleMsg{i: pw},
-		OnNewConnection:   nil,
-		OnCloseConnection: nil,
+		InspectToken:  inspectToken,
+		HandleMessage: &chatHandler{pw: pw},
 	})
 
-	// inject metrics handler
-
+	// 3. Mount it in your own HTTP server, here under /pipewave.
 	server := &http.Server{
 		Addr:    ":8080",
 		Handler: http.StripPrefix("/pipewave", pw.Mux()),
 	}
-
+	// New returns shortly before the module accepts connections. Wait for it, so that
+	// no client connects too early.
+	for !pw.IsHealthy() {
+		time.Sleep(50 * time.Millisecond)
+	}
 	go func() {
-		fmt.Println("Starting server on :8080")
-		if err := server.ListenAndServe(); err != nil {
-			fmt.Fprintln(os.Stderr, err.Error())
+		log.Println("listening on http://localhost:8080/pipewave")
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
 		}
 	}()
 
-	signalChan := make(chan os.Signal, 1)
-	signal.Notify(signalChan, os.Interrupt, syscall.SIGTERM)
-	<-signalChan
-	fmt.Println("Shutting down server...")
+	// 4. On Ctrl+C, stop accepting requests first, then close the sessions.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+	log.Println("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = server.Shutdown(shutdownCtx)
 	pw.Shutdown()
 }
 
-func getConfig() pipewave.ConfigStore {
-	return pipewave.ConfigFromStruct(
-		pwTypes.EnvType{
-			Info: &pwTypes.InfoT{
-				Env:     "simple-chat",
-				PodName: "pod-1",
-			},
-			AutoMigration: true,
-			AnonymousInstance: &pwTypes.AnonymousInstanceT{
-				Secret: "test-secret",
-			},
-			ActiveConnection: &pwTypes.ActiveConnectionT{
-				HeartbeatCutoff: time.Minute * 3,
-				PendingMsgTTL:   time.Minute * 3,
-			},
-			PingChecker: &pwTypes.PingCheckerT{
-				PingIdleAfter: time.Second * 15,
-				PongTimeout:   time.Second * 3,
-			},
-			WorkerPool: &pwTypes.WorkerPoolT{
-				Buffer:         100,
-				UpperThreshold: 80,
-				LowerThreshold: 20,
-			},
-			RateLimiter: &pwTypes.RateLimiterT{
-				UserRate:       100,
-				UserBurst:      200,
-				AnonymousRate:  10,
-				AnonymousBurst: 20,
-			},
-			ExtractHeader: &pwTypes.ExtractHeaderT{
-				TraceIDHeader: "X-Trace-ID",
-				IpHeader:      "X-Real-IP",
-			},
-			Cors: &pwTypes.CorsT{
-				Enabled:        true,
-				ExactlyOrigins: []string{},
-				RegexOrigins:   []string{`^(https?://)?localhost:(\d+)/?$`},
-			},
-			Otel: &pwTypes.OtelT{
-				Enabled:  false,
-				LogLevel: 0,
-			},
-			Valkey: &pwTypes.ValkeyT{
-				PrimaryAddress: "localhost:29105",
-				ReplicaAddress: "localhost:29105",
-				Password:       "veryStrongP@ssw0rd",
-				DatabaseIdx:    0,
-			},
-			Postgres: &pwTypes.PostgresT{
-				CreateTables: true,
-				Host:         "localhost",
-				Port:         29106,
-				DBName:       "postgres",
-				User:         "postgres",
-				Password:     "postgres",
-				SSLMode:      "disable",
-				MaxConns:     15,
-				MinConns:     1,
-			},
+// Only settings without a usable default are listed. The passwords match docker-compose.yml.
+func config() pwTypes.EnvType {
+	return pwTypes.EnvType{
+		Info:          &pwTypes.InfoT{Env: "development"},
+		AutoMigration: true, // create the tables on first start
+		AnonymousInstance: &pwTypes.AnonymousInstanceT{
+			Secret: "dev-only-secret", // same value on every replica
 		},
-	)
+		Cors: &pwTypes.CorsT{
+			Enabled:      true,
+			RegexOrigins: []string{`http://localhost:\d+`}, // the Vite dev server
+		},
+		Valkey: &pwTypes.ValkeyT{
+			PrimaryAddress: "localhost:29105",
+			ReplicaAddress: "localhost:29105",
+			Password:       "veryStrongP@ssw0rd",
+		},
+		Postgres: &pwTypes.PostgresT{
+			Host:     "localhost",
+			Port:     29106,
+			DBName:   "postgres",
+			User:     "postgres",
+			Password: "postgres",
+			SSLMode:  "disable",
+		},
+	}
 }
 
-func inspectToken(ctx context.Context, token string, headers http.Header) (username string, IsAnonymous bool, metadata map[string]string, err error) {
-	// For demo purpose: token is username, but in real app, you should inspect token to get real userID
-	return trimToken(token), false, nil, nil
-}
-
-func trimToken(token string) string {
-	token = strings.TrimSpace(token)
-	token = strings.TrimPrefix(token, "Bearer ")
-	return strings.TrimSpace(token)
+// inspectToken decides who is connecting. THIS IS NOT AUTHENTICATION: the token is
+// the user name, so anyone can be anyone. A real application verifies a session or
+// a signed token here and returns an error when it is invalid.
+func inspectToken(ctx context.Context, token string, headers http.Header) (userID string, isAnonymous bool, metadata map[string]string, err error) {
+	// token is the raw Authorization header, "Bearer " included.
+	userID = strings.TrimSpace(strings.TrimPrefix(token, "Bearer "))
+	if userID == "" {
+		return "", false, nil, errors.New("missing token")
+	}
+	return userID, false, nil, nil
 }

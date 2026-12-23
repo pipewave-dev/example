@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -16,170 +16,113 @@ import (
 	pwQueue "github.com/pipewave-dev/go-pkg/export/adapters/queue/valkey"
 	pwRepo "github.com/pipewave-dev/go-pkg/export/adapters/repo/postgresql"
 	pwTypes "github.com/pipewave-dev/go-pkg/export/types"
-
-	handlemsg "hooksdemo/handle-msg"
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	pw := pipewave.New(pipewave.PipewaveConfig{
-		ConfigStore:       getConfig(),
+		ConfigStore:       pipewave.ConfigFromStruct(config()),
 		RepositoryFactory: pwRepo.PostgresRepo,
 		QueueFactory:      pwQueue.QueueValkey,
 		PubsubFactory:     pwPubsub.PubsubValkey,
 	})
 
-	handler := handlemsg.New(pw)
-
+	h := &handler{pw: pw}
 	pw.SetFns(&pwTypes.Fns{
-		InspectToken:      inspectToken,
-		HandleMessage:     handler,
-		OnNewConnection:   nil,
-		OnCloseConnection: nil,
+		InspectToken:    inspectToken,
+		HandleMessage:   h,
+		OnNewConnection: h,
 	})
+	// Fns.OnCloseConnection covers WebSocket sessions only. OnCloseRegister also
+	// covers long polling.
+	pw.Services().OnCloseRegister().RegisterAll(h.sessionsChanged)
 
-	if envBoolOr("IS_ACTOR", false) {
-		fmt.Println("IS_ACTOR=true: starting broadcasters")
-		handler.StartBroadcasters(ctx)
-	} else {
-		fmt.Println("IS_ACTOR=false: broadcaster disabled on this instance")
-		server := &http.Server{
-			Addr:    ":8080",
-			Handler: http.StripPrefix("/pipewave", pw.Mux()),
-		}
-
-		go func() {
-			fmt.Println("Starting server on :8080")
-			if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-				fmt.Fprintln(os.Stderr, err.Error())
-			}
-		}()
-
-		go func() {
-			<-ctx.Done()
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if err := server.Shutdown(shutdownCtx); err != nil {
-				fmt.Fprintln(os.Stderr, err.Error())
-			}
-		}()
+	// Only one instance runs the clock, otherwise every tick is sent several times.
+	if os.Getenv("IS_ACTOR") == "true" {
+		log.Println("this instance runs the clock")
+		go h.runClock(ctx)
 	}
 
+	// New returns shortly before the module accepts connections. Wait for it, so that
+	// no client connects too early.
+	for !pw.IsHealthy() {
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/pipewave/", http.StripPrefix("/pipewave", pw.Mux()))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if !pw.IsHealthy() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+
+	server := &http.Server{Addr: ":8080", Handler: mux}
+	go func() {
+		log.Println("listening on :8080")
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
 	<-ctx.Done()
-	fmt.Println("Shutting down...")
+	log.Println("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = server.Shutdown(shutdownCtx)
 	pw.Shutdown()
 }
 
-func getConfig() pipewave.ConfigStore {
-	podName := envOr("POD_NAME", "pod-unknown")
-
-	valkeyAddr := envOr("VALKEY_ADDR", "localhost:6379")
-	valkeyPassword := envOr("VALKEY_PASSWORD", "veryStrongP@ssw0rd")
-
-	postgresHost := envOr("POSTGRES_HOST", "localhost")
-	postgresPort := envIntOr("POSTGRES_PORT", 29102)
-	postgresUser := envOr("POSTGRES_USER", "postgres")
-	postgresPassword := envOr("POSTGRES_PASSWORD", "postgres")
-	postgresDB := envOr("POSTGRES_DB", "postgres")
-
-	return pipewave.ConfigFromStruct(
-		pwTypes.EnvType{
-			Info: &pwTypes.InfoT{
-				Env:         "echo-demo",
-				PodName:     podName,
-				ContainerID: podName, // For demonstration purposes, we use the pod name as the container ID. In a production environment, you may prefer to use the actual container ID or generate a UUID for each instance by leaving this field empty.
-			},
-			AutoMigration: envBoolOr("AUTO_MIGRATION", false),
-			AnonymousInstance: &pwTypes.AnonymousInstanceT{
-				Secret: "test-secret",
-			},
-			PingChecker: &pwTypes.PingCheckerT{
-				PingIdleAfter: 15 * time.Second,
-				PongTimeout:   3 * time.Second,
-			},
-			ActiveConnection: &pwTypes.ActiveConnectionT{
-				HeartbeatCutoff: time.Minute * 2,
-				PendingMsgTTL:   time.Minute * 2,
-			},
-			WorkerPool: &pwTypes.WorkerPoolT{
-				Buffer:         100,
-				UpperThreshold: 80,
-				LowerThreshold: 20,
-			},
-			RateLimiter: &pwTypes.RateLimiterT{
-				UserRate:       100,
-				UserBurst:      200,
-				AnonymousRate:  10,
-				AnonymousBurst: 20,
-			},
-			ExtractHeader: &pwTypes.ExtractHeaderT{
-				TraceIDHeader: "X-Trace-ID",
-				IpHeader:      "X-Real-IP",
-			},
-			Cors: &pwTypes.CorsT{
-				Enabled:        true,
-				ExactlyOrigins: []string{},
-				RegexOrigins:   []string{`^(https?://)?localhost(:\d+)?/?$`},
-			},
-			Otel: &pwTypes.OtelT{
-				Enabled:  false,
-				LogLevel: -4, // Debug level
-			},
-			Valkey: &pwTypes.ValkeyT{
-				PrimaryAddress: valkeyAddr,
-				ReplicaAddress: valkeyAddr,
-				Password:       valkeyPassword,
-				DatabaseIdx:    0,
-			},
-			Postgres: &pwTypes.PostgresT{
-				CreateTables: true,
-				Host:         postgresHost,
-				Port:         postgresPort,
-				DBName:       postgresDB,
-				User:         postgresUser,
-				Password:     postgresPassword,
-				SSLMode:      "disable",
-				MaxConns:     15,
-				MinConns:     1,
-			},
+// The addresses and passwords match docker-compose.yml, which also starts this program.
+func config() pwTypes.EnvType {
+	return pwTypes.EnvType{
+		Info: &pwTypes.InfoT{
+			Env:         "development",
+			ContainerID: os.Getenv("POD_NAME"), // must be unique; random when empty
 		},
-	)
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+		// Only one instance creates the tables; the others start after it.
+		AutoMigration: os.Getenv("AUTO_MIGRATION") == "true",
+		AnonymousInstance: &pwTypes.AnonymousInstanceT{
+			Secret: "dev-only-secret", // same value on every instance
+		},
+		ActiveConnection: &pwTypes.ActiveConnectionT{
+			// How long messages are kept for a session that lost its connection,
+			// counted from its last heartbeat.
+			HeartbeatCutoff: 2 * time.Minute,
+		},
+		ExtractHeader: &pwTypes.ExtractHeaderT{
+			IpHeader: "X-Real-IP", // set by nginx, used by the per-IP rate limits
+		},
+		Cors: &pwTypes.CorsT{
+			Enabled:      true,
+			RegexOrigins: []string{`http://localhost:\d+`}, // the Vite dev server
+		},
+		Valkey: &pwTypes.ValkeyT{
+			PrimaryAddress: "valkey:6379",
+			ReplicaAddress: "valkey:6379",
+			Password:       "veryStrongP@ssw0rd",
+		},
+		Postgres: &pwTypes.PostgresT{
+			Host:     "postgres",
+			Port:     5432,
+			DBName:   "postgres",
+			User:     "postgres",
+			Password: "postgres",
+			SSLMode:  "disable",
+		},
 	}
-	return fallback
 }
 
-func envIntOr(key string, fallback int) int {
-	if v := os.Getenv(key); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
+// inspectToken decides who is connecting. THIS IS NOT AUTHENTICATION: the token is
+// the user name, so anyone can be anyone. A real application verifies a session or
+// a signed token here and returns an error when it is invalid.
+func inspectToken(ctx context.Context, token string, headers http.Header) (userID string, isAnonymous bool, metadata map[string]string, err error) {
+	// token is the raw Authorization header, "Bearer " included.
+	userID = strings.TrimSpace(strings.TrimPrefix(token, "Bearer "))
+	if userID == "" {
+		return "", false, nil, errors.New("missing token")
 	}
-	return fallback
-}
-
-func envBoolOr(key string, fallback bool) bool {
-	if v := os.Getenv(key); v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			return b
-		}
-	}
-	return fallback
-}
-
-func inspectToken(ctx context.Context, token string, headers http.Header) (username string, IsAnonymous bool, metadata map[string]string, err error) {
-	// For demo purpose: token is username
-	return trimToken(token), false, nil, nil
-}
-
-func trimToken(token string) string {
-	token = strings.TrimSpace(token)
-	token = strings.TrimPrefix(token, "Bearer ")
-	return strings.TrimSpace(token)
+	return userID, false, nil, nil
 }

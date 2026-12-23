@@ -1,337 +1,78 @@
 :root {
-  --bg-app: #0f172a;
-  --bg-card: #1e293b;
-  --bg-card-muted: #334155;
-  --border-primary: #334155;
-  --border-dashed: #475569;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-accent: #38bdf8;
-  --accent-color: #3b82f6;
-  --status-success: #10b981;
-  --status-warning: #f59e0b;
-  --status-error: #ef4444;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: system-ui, sans-serif;
   line-height: 1.5;
-  font-weight: 400;
-
   color-scheme: light dark;
-  color: var(--text-primary);
-  background-color: var(--bg-app);
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg-app: #f8fafc;
-    --bg-card: #ffffff;
-    --bg-card-muted: #f1f5f9;
-    --border-primary: #e2e8f0;
-    --border-dashed: #cbd5e1;
-    --text-primary: #0f172a;
-    --text-secondary: #64748b;
-    --text-accent: #0284c7;
-    --accent-color: #2563eb;
-    --status-success: #059669;
-    --status-warning: #d97706;
-    --status-error: #dc2626;
-  }
 }
 
 body {
   margin: 0;
-  display: block;
-  min-width: 320px;
-  height: 100vh;
-  overflow: hidden;
 }
 
-h1 {
-  font-size: 2.5rem;
-  font-weight: 800;
-  margin-bottom: 0.5rem;
-  letter-spacing: -0.025em;
-}
-
-p {
-  color: var(--text-secondary);
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid var(--border-primary);
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  font-family: inherit;
-  background-color: var(--bg-card);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-button:hover {
-  border-color: var(--accent-color);
-  background-color: var(--bg-card-muted);
-}
-
-code {
-  font-family: 'Fira Code', 'Roboto Mono', monospace;
-  font-size: 0.9em;
-  background: var(--bg-card-muted);
-  padding: 0.2em 0.4em;
-  border-radius: 4px;
-}
-
-/* Layout Classes */
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-
-.readme-card {
-  margin-top: 1.5rem;
-  background: linear-gradient(180deg, var(--bg-card) 0%, var(--bg-card-muted) 100%);
-  border: 1px solid var(--border-primary);
-  border-radius: 16px;
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-
-.readme-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  cursor: pointer;
-  list-style: none;
-}
-
-.readme-summary::-webkit-details-marker {
-  display: none;
-}
-
-.readme-summary-hint {
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.readme-content {
-  padding: 0 1.25rem 1.25rem;
-  border-top: 1px solid var(--border-primary);
-}
-
-.readme-content p {
-  margin: 1rem 0 0;
-}
-
-.readme-code {
-  margin: 1rem 0 0;
-  padding: 1rem 1.125rem;
-  border-radius: 12px;
-  background: #0f172a;
-  border: 1px solid var(--border-primary);
-  overflow-x: auto;
-}
-
-.readme-code code {
-  display: block;
-  padding: 0;
-  background: transparent;
-  color: #e2e8f0;
-  white-space: pre;
-}
-
-.demo-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-primary);
-  border-radius: 12px;
-  padding: 1.5rem;
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.2s, box-shadow 0.2s;
-  display: flex;
-  flex-direction: column;
-}
-
-.demo-card:hover {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
-}
-
-.demo-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 1rem;
-}
-
-.demo-card-title {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.demo-card-hook {
-  font-size: 0.75rem;
-  color: var(--text-accent);
-  margin-top: 0.25rem;
-  display: block;
-}
-
-.demo-card-content {
-  flex: 1;
-  padding: 1rem;
-  background: var(--bg-card-muted);
-  border-radius: 8px;
-  border: 1px dashed var(--border-dashed);
-}
-
-.demo-card-snippet[class*="language-"] {
-  margin: 0 0 0.75rem;
-  padding: 1rem 1.125rem;
-  border-radius: 10px;
-  border: 1px solid var(--border-primary);
-  font-size: 0.8rem;
-  line-height: 1.65;
-  overflow-x: auto;
-  background: linear-gradient(180deg, #0f172a 0%, #111827 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
-}
-
-.demo-card-snippet[class*="language-"] > code {
-  display: block;
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-  font-size: inherit;
-  color: inherit;
-  white-space: pre;
-}
-
-.btn-toggle {
-  padding: 4px 12px;
-  font-size: 0.75rem;
-  border: none;
-}
-
-.btn-mount {
-  background: var(--status-success);
-  color: white;
-}
-
-.btn-mount:hover {
-  filter: brightness(0.9);
-}
-
-.btn-unmount {
-  background: var(--status-error);
-  color: white;
-}
-
-.btn-unmount:hover {
-  filter: brightness(0.9);
-}
-
-/* App Layout for Pipewave Debugger */
+/* The debugger is docked on the left, the page scrolls on the right. */
 .app-layout {
   display: flex;
-  flex-direction: row;
-  width: 100vw;
   height: 100vh;
-  margin: 0;
-  padding: 0;
-  align-items: stretch;
-  background-color: var(--bg-app);
-  overflow: hidden;
 }
 
 .main-content {
   flex: 1;
   min-width: 0;
-  height: 100vh;
   overflow-y: auto;
-  position: relative;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-primary) transparent;
 }
 
-
-/* Ensure content doesn't push layout out */
-.main-content .container {
-  max-width: 100%;
-  padding-left: 3rem;
-  padding-right: 3rem;
+.container {
+  padding: 1.5rem;
 }
 
-/* Custom Scrollbar for Main Content */
-.main-content::-webkit-scrollbar {
-  width: 8px;
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: 1rem;
 }
 
-.main-content::-webkit-scrollbar-track {
-  background: transparent;
+.card {
+  padding: 1rem;
+  border: 1px solid gray;
+  border-radius: 8px;
+  overflow: auto;
 }
 
-.main-content::-webkit-scrollbar-thumb {
-  background: var(--border-primary);
-  border-radius: 10px;
+.card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
-.main-content::-webkit-scrollbar-thumb:hover {
-  background: var(--border-dashed);
+.card h2 {
+  margin: 0;
+  font-size: 1.1rem;
 }
 
-/* Fix for the toggle button position */
-[class*="pw-toggle"],
-[class*="ToggleButton"] {
-  bottom: 1.5rem !important;
-  left: 1.5rem !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+.card ul {
+  max-height: 14rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
 
-[class*="pw-toggle"]:hover,
-[class*="ToggleButton"]:hover {
-  transform: scale(1.1);
+td,
+th {
+  padding-right: 1rem;
+  text-align: left;
+  white-space: nowrap;
 }
 
-@media (max-width: 768px) {
-  .container {
-    padding: 1.25rem;
-  }
+input,
+button {
+  padding: 0.4em 0.8em;
+  font: inherit;
+}
 
-  .main-content .container {
-    padding-left: 1.25rem;
-    padding-right: 1.25rem;
-  }
+.ok {
+  color: green;
+}
 
-  .card-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .demo-card-header,
-  .readme-summary {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+.error {
+  color: crimson;
 }

@@ -4,17 +4,14 @@ import {
   PipewaveDebugger,
 } from "@pipewave/react";
 
-const accessToken = { value: "default" };
+// Keep the config at module scope: a new object means a new connection.
 const config = new PipewaveModuleConfig({
-  backendEndpoint: "localhost:8081/pipewave",
-  enableLongPollingFallback: true,
-  insecure: true,
-  getAccessToken: async () => accessToken.value,
-  retry: {
-    maxRetry: 5,
-    initialRetryDelay: 1000,
-    maxRetryDelay: 3000,
-  },
+  backendEndpoint: "localhost:8081/pipewave", // nginx. No http:// or ws://
+  insecure: true, // use http and ws, for local development only
+  // Return your real access token here. This backend takes it as the user name.
+  getAccessToken: async () => "default",
+  // Give up after 5 failed attempts. The status is then SUSPEND, see card 1.
+  retry: { maxRetry: 5, initialRetryDelay: 1000, maxRetryDelay: 3000 },
 });
 
 export default function PipewaveWrapper(props: React.PropsWithChildren) {

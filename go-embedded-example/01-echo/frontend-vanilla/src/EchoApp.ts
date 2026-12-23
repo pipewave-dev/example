@@ -1,68 +1,63 @@
-import { WsStatus } from '@pipewave/core'
+import { WsStatus } from '@pipewave/core' // not re-exported by @pipewave/vanilla
 import { pipewave } from './pipewave'
 
-const Encoder = new TextEncoder()
-const Decoder = new TextDecoder()
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 
 export function mountEchoApp(root: HTMLElement) {
   root.innerHTML = `
     <div>
-      <div>
-        <input id="input" placeholder="Type a message..." />
-        <button id="send" disabled>Send</button>
-      </div>
-
-      <p>Status: <span id="status"></span></p>
-      <button id="retry" hidden>Retry</button>
-      <div id="messages"></div>
+      <input id="input" placeholder="Type a message..." />
+      <button id="send" disabled>Send</button>
     </div>
+    <p>Status: <span id="status"></span></p>
+    <button id="retry" hidden>Retry</button>
+    <div id="messages"></div>
   `
-
   const input = root.querySelector<HTMLInputElement>('#input')!
   const sendBtn = root.querySelector<HTMLButtonElement>('#send')!
   const retryBtn = root.querySelector<HTMLButtonElement>('#retry')!
   const statusEl = root.querySelector<HTMLSpanElement>('#status')!
   const messagesEl = root.querySelector<HTMLDivElement>('#messages')!
 
-  const renderStatus = () => {
-    const status = pipewave.getStatus()
-    const isConnected = status === WsStatus.READY
+  const canSend = () => pipewave.getStatus() === WsStatus.READY && input.value.trim() !== ''
 
+  const render = () => {
+    const status = pipewave.getStatus()
     statusEl.textContent = status
-    statusEl.style.color = isConnected ? 'green' : 'red'
-    sendBtn.disabled = !isConnected || !input.value.trim()
+    statusEl.style.color = status === WsStatus.READY ? 'green' : 'red'
+    sendBtn.disabled = !canSend()
+    // SUSPEND means the SDK gave up reconnecting and waits for the user.
     retryBtn.hidden = status !== WsStatus.SUSPEND
   }
 
-  const handleSend = (text: string) => {
-    if (!text.trim()) return
-
-    pipewave.send({
-      id: crypto.randomUUID(),
-      msgType: 'ECHO_REQ',
-      data: Encoder.encode(text),
-    })
+  const handleSend = () => {
+    if (!canSend()) return
+    pipewave
+      .send({
+        id: crypto.randomUUID(),
+        msgType: 'ECHO_REQ',
+        data: encoder.encode(input.value),
+      })
+      .catch(console.error) // rejects when the connection is not open
     input.value = ''
-    renderStatus()
+    render()
   }
 
-  input.addEventListener('input', renderStatus)
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleSend(input.value)
-  })
-  sendBtn.addEventListener('click', () => handleSend(input.value))
+  input.addEventListener('input', render)
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && handleSend())
+  sendBtn.addEventListener('click', handleSend)
   retryBtn.addEventListener('click', () => pipewave.resetRetryCount())
 
-  // The vanilla client exposes plain callbacks instead of reactive state, so
-  // re-render whenever the connection status changes.
-  pipewave.onStatusChange(async () => renderStatus())
+  // Callbacks replace reactive state: render again whenever the status changes.
+  pipewave.onStatusChange(async () => render())
 
-  pipewave.onMessage('ECHO_RES', async (data: Uint8Array) => {
+  pipewave.onMessage('ECHO_RES', async (data) => {
     const p = document.createElement('p')
-    p.textContent = Decoder.decode(data)
-    messagesEl.appendChild(p)
+    p.textContent = decoder.decode(data)
+    messagesEl.append(p)
   })
 
   pipewave.connect()
-  renderStatus()
+  render()
 }

@@ -1,66 +1,41 @@
 import { useState } from "react";
 import { usePipewaveSendWaitAck } from "@pipewave/react";
 
-const REQ_RES = "REQ_RES";
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
 export function RequestResponseExample() {
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"idle" | "waiting" | "ack" | "timeout">(
-    "idle",
-  );
-  const [res, setRes] = useState<string | null>(null);
+  const [result, setResult] = useState("");
+  const { sendWaitAck } = usePipewaveSendWaitAck(5000); // timeout in ms
 
-  const { sendWaitAck } = usePipewaveSendWaitAck(5000);
-
-  const handleReq = async () => {
-    if (!query.trim()) return;
-    setStatus("waiting");
-    const id = crypto.randomUUID();
+  const handleSend = async () => {
+    setResult("Waiting…");
+    // The reply must have the same msgType. ackOk is false after the timeout, and
+    // also when the message could not be sent. sendWaitAck never rejects.
     const { ackOk, data } = await sendWaitAck({
-      id,
-      msgType: REQ_RES,
+      id: crypto.randomUUID(),
+      msgType: "REQ_RES",
       data: encoder.encode(query),
     });
-
-    if (data) {
-      const response = new TextDecoder().decode(data);
-      setRes(response);
-    }
-    setStatus(ackOk ? "ack" : "timeout");
+    setResult(ackOk && data ? `✓ ${decoder.decode(data)}` : "✗ No reply in 5 seconds");
   };
 
   return (
     <div>
       <p>
-        Sends <code>{REQ_RES}</code> and awaits an Ack — a{" "}
-        <code>{REQ_RES}</code> response whose <code>ReturnToId</code> matches
-        the sent <code>id</code>. Timeout: <strong>5s</strong>.
+        The backend needs one second per character, at most 6. Try <i>hi</i>, then{" "}
+        <i>hello world</i>.
       </p>
-      <p style={{ color: "var(--text-secondary)", fontSize: 13 }}>
-        <strong>Backend rule:</strong> messages shorter than 5 characters get an
-        immediate Ack; 5+ characters simulate a slow response that exceeds the
-        timeout. Try <em>"hi"</em> vs <em>"hello world"</em>.
-      </p>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder='e.g. "hi" (ack) or "hello world" (timeout)'
-          style={{ flex: 1, padding: 6 }}
-        />
-        <button
-          onClick={handleReq}
-          disabled={status === "waiting" || !query.trim()}
-        >
-          {status === "waiting" ? "Waiting…" : "Search"}
-        </button>
-      </div>
-      {status === "ack" && <p style={{ color: "green" }}>✓ Ack received</p>}
-      {status === "timeout" && (
-        <p style={{ color: "red" }}>✗ Timeout (no Ack in 5s)</p>
-      )}
-      {res && <p>{res}</p>}
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="hi"
+      />
+      <button onClick={handleSend} disabled={!query || result === "Waiting…"}>
+        Send
+      </button>
+      <p>{result}</p>
     </div>
   );
 }
