@@ -1,0 +1,44 @@
+# pipewave-server with its storage. Your backend runs on the host (`pnpm dev`).
+# Passwords are for local development only.
+services:
+  pipewave-server:
+    # No image is published yet. Compose builds it from the Go repository on first
+    # start, which takes a few minutes, and reuses it afterwards.
+    image: pipewave-server:0.2.0-beta.1
+    build: https://github.com/pipewave-dev/go-pkg.git#v0.2.0-beta.1
+    ports:
+      - "8080:8080" # clients
+      - "8081:8081" # admin REST API, keep it private in production
+    # The server reads the config twice and resolves its path in two ways. Both give
+    # the same file when the working directory is /.
+    working_dir: /
+    volumes:
+      - ./server-config.yaml:/etc/pipewave/config.yaml:ro
+      - signing-key:/home/nonroot # keeps the webhook signing key across restarts
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # needed on Linux to reach the host
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--requirepass", "veryStrongP@ssw0rd"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "veryStrongP@ssw0rd", "ping"]
+      interval: 2s
+      retries: 15
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  signing-key:

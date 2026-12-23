@@ -1,0 +1,78 @@
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+}
+
+/* The debugger is docked on the left, the page scrolls on the right. */
+.app-layout {
+  display: flex;
+  height: 100vh;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.container {
+  padding: 1.5rem;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: 1rem;
+}
+
+.card {
+  padding: 1rem;
+  border: 1px solid gray;
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.card ul {
+  max-height: 14rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+td,
+th {
+  padding-right: 1rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+input,
+button {
+  padding: 0.4em 0.8em;
+  font: inherit;
+}
+
+.ok {
+  color: green;
+}
+
+.error {
+  color: crimson;
+}

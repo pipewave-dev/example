@@ -1,0 +1,54 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: light dark;
+}
+
+main {
+  display: flex;
+  gap: 2rem;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+section {
+  flex: 1;
+}
+
+.status {
+  min-height: 1.5em;
+  color: gray;
+}
+
+.messages {
+  height: 20rem;
+  margin: 0;
+  padding: 1rem;
+  overflow-y: auto;
+  border: 1px solid gray;
+  border-radius: 8px;
+  list-style: none;
+}
+
+.messages li {
+  margin-bottom: 0.5rem;
+}
+
+.messages .mine {
+  text-align: right;
+}
+
+.messages small {
+  display: block;
+  color: gray;
+}
+
+form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+form input {
+  flex: 1;
+  padding: 0.5rem;
+}

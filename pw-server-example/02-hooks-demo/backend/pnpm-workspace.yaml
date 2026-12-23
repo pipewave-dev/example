@@ -1,0 +1,3 @@
+# pnpm 11+ stops the install unless build scripts are approved. esbuild needs its own.
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,18 @@
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color-scheme: light dark;
+}
+
+body {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem;
+  text-align: center;
+}
+
+input,
+button {
+  padding: 0.5em 1em;
+  font: inherit;
+}

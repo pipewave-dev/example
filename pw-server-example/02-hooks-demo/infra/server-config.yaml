@@ -1,0 +1,42 @@
+# Only settings without a usable default are listed. Host names are the service names
+# in docker-compose.yml. All secrets are for local development only.
+INFO:
+  ENV: "development"
+
+AUTO_MIGRATION: true # create the tables on first start
+
+ANONYMOUS_INSTANCE:
+  SECRET: "dev-only-secret" # same value on every replica
+
+CORS:
+  ENABLED: true
+  REGEX_ORIGINS: ['http://localhost:\d+'] # the Vite dev server
+
+ACTIVE_CONNECTION:
+  # How long messages are kept for a session that lost its connection, counted from
+  # its last heartbeat.
+  HEARTBEAT_CUTOFF: "2m"
+
+VALKEY:
+  PRIMARY_ADDRESS: "valkey:6379"
+  REPLICA_ADDRESS: "valkey:6379"
+  PASSWORD: "veryStrongP@ssw0rd"
+
+POSTGRES:
+  HOST: "postgres"
+  PORT: 5432
+  DB_NAME: "postgres"
+  USER: "postgres"
+  PASSWORD: "postgres"
+  SSL_MODE: "disable"
+
+SERVER:
+  API_KEYS: ["dev-only-api-key"] # the backend sends it to the admin API
+  AUTH:
+    MODE: "webhook" # ask the backend who is connecting (inspect_token)
+  CALLBACKS:
+    BASE_URL: "http://host.docker.internal:9000/pipewave/callback"
+    SIGNATURE:
+      SIGNING_KEY_FILE: "/home/nonroot/webhook_ed25519.key" # created on first start
+    HANDLE_MESSAGE:
+      TIMEOUT: "8s" # REQ_RES takes up to 6 seconds
